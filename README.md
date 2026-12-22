@@ -79,15 +79,15 @@ wails doctor
 | Windows 10/11 | WebView2 trên máy người dùng | `wails build -clean -platform windows/amd64` | `SEOAIO.exe` |
 | Linux | `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, build ngay trên Linux | `wails build -clean -tags webkit2_41` | `SEOAIO` |
 
-Bản cho Windows build được từ macOS. Trên macOS, trình liên kết in cảnh báo `built for newer 'macOS' version`; cảnh báo này không ảnh hưởng vì ứng dụng yêu cầu macOS 13.
+Bản cho Windows build được từ macOS hoặc Linux, không cần trình biên dịch C. Trên macOS, trình liên kết in cảnh báo `built for newer 'macOS' version`; cảnh báo này không ảnh hưởng vì ứng dụng yêu cầu macOS 13.
 
 `-clean` xóa mọi thứ trong `build/bin`, nên hãy chép bản build trước đi nơi khác.
 
 ### Phát hành
 
-1. Tăng `info.productVersion` trong `wails.json`.
-2. Gắn tag trùng phiên bản đó, ví dụ `git tag v1.0.1 && git push origin v1.0.1`.
-3. GitHub Actions (`.github/workflows/release.yml`) build bản macOS, Windows và Linux, đặt sẵn địa chỉ `https://seoaio.org`, rồi đăng lên Releases kèm `SHA256SUMS.txt`.
+1. Tăng `info.productVersion` trong `wails.json` và `Version` trong `internal/bridge/bridge.go`; test kiểm tra hai số này trùng nhau.
+2. Gắn tag trùng phiên bản đó, ví dụ `git tag v1.0.2 && git push origin v1.0.2`.
+3. GitHub Actions (`.github/workflows/release.yml`) build bản macOS, Windows và Linux, đặt sẵn địa chỉ `https://seoaio.org`, rồi đăng lên Releases kèm `SHA256SUMS.txt`. Bản macOS build trên máy Mac của GitHub; nếu GitHub không có máy trống, bản Windows và Linux vẫn được đăng, còn bản macOS được thêm vào sau khi bấm **Re-run failed jobs**.
 
 Muốn build trên máy Mac thì chạy `./release.sh` (địa chỉ khác: `./release.sh https://...`); kết quả nằm trong `build/release`. Mỗi gói chứa thư mục `SEOAIO Desktop` gồm ứng dụng, `LICENSE`, `NOTICE` và `THIRD_PARTY_NOTICES.md` (`scripts/pack.sh`). Bản build dùng `-trimpath`, nên file chạy không chứa đường dẫn trên máy build.
 

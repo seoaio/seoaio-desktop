@@ -23,7 +23,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 // Bound is what the interface can call.
 type Bound struct {

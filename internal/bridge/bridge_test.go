@@ -50,6 +50,20 @@ func start(t *testing.T) (Bound, *fakeHost, string) {
 	return New(db, dir, &secrettest.Vault{}, h), h, dir
 }
 
+// The app shows the version of its release: a tag is published only when it equals
+// info.productVersion in wails.json.
+func TestVersionIsTheOneOfTheRelease(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "wails.json"))
+	require.NoError(t, err)
+	var project struct {
+		Info struct {
+			ProductVersion string `json:"productVersion"`
+		} `json:"info"`
+	}
+	require.NoError(t, json.Unmarshal(data, &project))
+	require.Equal(t, project.Info.ProductVersion, Version)
+}
+
 // Every method the interface can call is listed here. Before a new one is added, answer:
 // can it send anything? Posts.Send may, for one post and one website, and SEOAIO.SendLinks,
 // for one reviewed batch. SEOAIO.SignIn and SignOut change only the key of this app.
