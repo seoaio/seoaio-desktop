@@ -1,0 +1,15 @@
+# The interface is built into frontend/dist and embedded into the app. The placeholder is
+# committed, so that the Go code compiles without building the interface first.
+!/frontend/dist/
+/frontend/dist/*
+!/frontend/dist/.keep
+
+/build/bin/
+# Packages made by release.sh and scripts/pack.sh.
+/build/release/
+node_modules/
+coverage/
+# Written by Wails to notice a change of package.json.
+frontend/package.json.md5
+# Left by scripts/pack.sh when it stops half way.
+/build/stage/

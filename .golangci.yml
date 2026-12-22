@@ -1,0 +1,40 @@
+version: "2"
+# The settings of the SEOAIO backend, without gochecknoglobals: the app keeps read-only tables and
+# patterns at package level, and DefaultServer must be a variable for `-ldflags -X` to set it.
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errorlint
+    - gochecknoinits
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: strict
+    presets: [std-error-handling]
+    rules:
+      - path: _test\.go
+        linters: [bodyclose, contextcheck, gosec, noctx, unparam]
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [seoaio/desktop]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,120 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test } from 'vitest'
+import { App } from './App'
+import { plain } from './directories/DirectoriesPage'
+import { readLines } from './links/LinksPage'
+import { install, type Mock } from './mock/install'
+
+let mock: Mock
+beforeEach(() => {
+  mock = install()
+})
+const user = userEvent.setup()
+const go = async (name: RegExp) => user.click(within(await screen.findByRole('navigation')).getByRole('button', { name }))
+const called = (name: string) => mock.calls.filter((c) => c.name === name)
+
+test('language and colors change at once and are saved', async () => {
+  render(<App />)
+  await go(/Cài đặt/)
+  await user.click(await screen.findByRole('button', { name: 'English' }))
+  await screen.findByRole('heading', { name: 'Settings' })
+  expect(document.documentElement.lang).toBe('en')
+  await user.click(screen.getByRole('button', { name: 'Dark' }))
+  await waitFor(() => expect(document.documentElement.dataset['theme']).toBe('dark'))
+  expect(mock.data.settings).toEqual({ language: 'en', theme: 'dark' })
+})
+
+test('leaving with unsaved text asks first', async () => {
+  render(<App />)
+  await user.type(await screen.findByLabelText(/^Tiêu đề/), 'Bài mới')
+  await go(/Theo dõi link/)
+  const ask = within(await screen.findByRole('dialog'))
+  expect(called('Links.List')).toHaveLength(0)
+  await user.click(ask.getByRole('button', { name: 'Ở lại' }))
+  expect((screen.getByLabelText(/^Tiêu đề/) as HTMLInputElement).value).toBe('Bài mới')
+  await go(/Theo dõi link/)
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Bỏ thay đổi' }))
+  await waitFor(() => expect(called('Links.List').length).toBeGreaterThan(0))
+})
+
+test('every part shows how to begin when there is no data', async () => {
+  mock = install({ empty: true })
+  render(<App />)
+  for (const [part, text] of [
+    [/Đăng bài/, /Chưa có website nào/],
+    [/Tìm cuộc trò chuyện/, /Chưa lưu cuộc trò chuyện nào/],
+    [/Theo dõi link/, /Chưa theo dõi link nào/],
+    [/Website của tôi/, /Thêm website/],
+  ] as const) {
+    await go(part)
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
+  }
+})
+
+test('a load error shows a text and can be tried again', async () => {
+  mock.failNext('Links.List', 'store.newer')
+  render(<App />)
+  await go(/Theo dõi link/)
+  await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Thử lại' }))
+  await screen.findByText('amthuc.example/xuong-rang-da-lat')
+})
+
+test('searches are opened one by one in the browser', async () => {
+  render(<App />)
+  await go(/Tìm cuộc trò chuyện/)
+  await user.type(await screen.findByLabelText(/^Từ khóa/), 'cà phê{Enter}')
+  const search = await screen.findByRole('button', { name: /Reddit/ })
+  expect(called('App.Open')).toHaveLength(0)
+  await user.click(search)
+  expect(called('App.Open')).toHaveLength(1)
+})
+
+test('directories: search without accents, status with a day, profile to copy', async () => {
+  render(<App />)
+  await go(/Directory/)
+  await user.type(await screen.findByLabelText('Tìm directory'), 'trang vang viet')
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^Mở trang: / })).toHaveLength(1))
+  await user.clear(screen.getByLabelText('Tìm directory'))
+  await user.type(screen.getByLabelText('Tìm directory'), 'ecvn')
+  const state = await screen.findByRole('combobox', { name: /ECVN/ })
+  expect(screen.queryByLabelText(/ECVN/, { selector: 'input[type=date]' })).toBeNull()
+  await user.selectOptions(state, 'sent')
+  await screen.findByLabelText(/ECVN/, { selector: 'input[type=date]' })
+  await waitFor(() => expect(called('Directories.SaveMark')).toHaveLength(1))
+  expect(called('Directories.SaveMark')[0]?.args[2]).toMatchObject({ state: 'sent', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+  await user.click(screen.getByRole('button', { name: /Copy.*Email/i }))
+  expect(mock.copied).toEqual(['lienhe@doigio.example'])
+  expect(called('App.Open')).toHaveLength(0)
+})
+
+test('a password is never filled in again, only replaced', async () => {
+  render(<App />)
+  await go(/Website của tôi/)
+  const password = (await screen.findByLabelText(/^Mật khẩu ứng dụng/)) as HTMLInputElement
+  expect([password.type, password.value]).toEqual(['password', ''])
+})
+
+test('every field and button of every part has a name', async () => {
+  render(<App />)
+  for (const part of [/Đăng bài/, /Tìm cuộc trò chuyện/, /Directory/, /Theo dõi link/, /Website của tôi/, /Cài đặt/]) {
+    await go(part)
+    await waitFor(() => expect(screen.queryByRole('status', { name: /Đang tải/ })).toBeNull())
+    for (const role of ['button', 'textbox', 'combobox', 'checkbox'] as const) {
+      const all = screen.queryAllByRole(role).length
+      expect([part, role, screen.queryAllByRole(role, { name: /\S/ }).length]).toEqual([part, role, all])
+    }
+  }
+})
+
+test('pasted lines become links', () => {
+  expect(readLines('https://a.example/1\n\n https://b.example/2 ; https://me.example/x ; forum, ký tên \nhttps://c.example\thttps://me.example/y', 'https://me.example')).toEqual([
+    { source: 'https://a.example/1', target: 'https://me.example', note: '' },
+    { source: 'https://b.example/2', target: 'https://me.example/x', note: 'forum, ký tên' },
+    { source: 'https://c.example', target: 'https://me.example/y', note: '' },
+  ])
+})
+
+test('names are found without accents', () => {
+  expect(plain(' Đồ Uống Việt ')).toBe('do uong viet')
+})

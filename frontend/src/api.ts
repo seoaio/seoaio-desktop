@@ -1,0 +1,40 @@
+import * as App from '../wailsjs/go/bridge/App'
+import * as Directories from '../wailsjs/go/bridge/Directories'
+import * as Links from '../wailsjs/go/bridge/Links'
+import * as Posts from '../wailsjs/go/bridge/Posts'
+import * as SEOAIO from '../wailsjs/go/bridge/SEOAIO'
+import * as Talks from '../wailsjs/go/bridge/Talks'
+import * as Websites from '../wailsjs/go/bridge/Websites'
+import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime'
+
+// The Go side of the app. All rules live there; in particular, posts.Send and
+// seoaio.SendLinks refuse to work without the token that their review handed out for the same
+// content.
+export const api = {
+  app: App,
+  directories: Directories,
+  links: Links,
+  posts: Posts,
+  seoaio: SEOAIO,
+  talks: Talks,
+  websites: Websites,
+}
+
+export type { bridge, directory, fault, link, post, seoaio, settings, talk, website, wordpress } from '../wailsjs/go/models'
+
+export const copyText = (text: string) => ClipboardSetText(text)
+
+export const onProgress = (listener: (p: { done: number; total: number }) => void): (() => void) => EventsOn('links:progress', listener)
+
+export interface Fault {
+  code: string
+  args: unknown[]
+}
+
+// Go errors arrive as { code, args }. Everything else is a mistake in the app itself.
+export function toFault(e: unknown): Fault {
+  if (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string') {
+    return { code: e.code, args: 'args' in e && Array.isArray(e.args) ? e.args : [] }
+  }
+  return { code: 'app.unexpected', args: [] }
+}
