@@ -13,6 +13,8 @@ flags="-X seoaio/desktop/internal/seoaio.DefaultServer=$server"
 # rewriting frontend/wailsjs. -trimpath: the programs do not carry the folders of this computer.
 (cd frontend && npm run build)
 wails build -s -skipbindings -clean -trimpath -platform darwin/universal -ldflags "$flags"
+# With a Developer ID (SEOAIO_SIGN_IDENTITY, see scripts/sign-macos.sh), macOS opens the app without a warning.
+if [ -n "${SEOAIO_SIGN_IDENTITY:-}" ]; then scripts/sign-macos.sh; else echo "not signed with a Developer ID" >&2; fi
 scripts/pack.sh macos
 # -clean empties build/bin, so the app for macOS is packed before.
 wails build -s -skipbindings -clean -trimpath -platform windows/amd64 -ldflags "$flags"

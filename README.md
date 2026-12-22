@@ -14,7 +14,7 @@ Bản mới nhất nằm ở trang [Releases](https://github.com/seoaio/seoaio-d
 | Windows 10 hoặc 11, 64-bit | `seoaio-desktop-windows.zip` | WebView2 (có sẵn trên Windows 11) |
 | Linux, x86-64 | `seoaio-desktop-linux.tar.gz` | `libwebkit2gtk-4.1`, GNOME Keyring hoặc Secret Service khác |
 
-So mã kiểm tra với `SHA256SUMS.txt` trên cùng trang. Ứng dụng chưa được ký bằng chứng thư nhà phát triển, nên lần đầu mở máy sẽ hỏi lại: trên macOS, vào Cài đặt hệ thống → Quyền riêng tư & Bảo mật rồi bấm **Vẫn mở**; trên Windows, bấm **Thêm thông tin** rồi **Vẫn chạy**.
+So mã kiểm tra với `SHA256SUMS.txt` trên cùng trang. Bản macOS được ký bằng Developer ID của CONNECT 358 COMPANY LIMITED và đã được Apple công chứng, nên mở được ngay. Bản Windows chưa được ký, nên lần đầu mở Windows sẽ hỏi lại: bấm **Thêm thông tin** rồi **Vẫn chạy**.
 
 ## Bốn phần
 
@@ -87,9 +87,16 @@ Bản cho Windows build được từ macOS hoặc Linux, không cần trình bi
 
 1. Tăng `info.productVersion` trong `wails.json` và `Version` trong `internal/bridge/bridge.go`; test kiểm tra hai số này trùng nhau.
 2. Gắn tag trùng phiên bản đó, ví dụ `git tag v1.0.2 && git push origin v1.0.2`.
-3. GitHub Actions (`.github/workflows/release.yml`) build bản macOS, Windows và Linux, đặt sẵn địa chỉ `https://seoaio.org`, rồi đăng lên Releases kèm `SHA256SUMS.txt`. Bản macOS build trên máy Mac của GitHub; nếu GitHub không có máy trống, bản Windows và Linux vẫn được đăng, còn bản macOS được thêm vào sau khi bấm **Re-run failed jobs**.
+3. GitHub Actions (`.github/workflows/release.yml`) build bản Windows và Linux, đặt sẵn địa chỉ `https://seoaio.org`, rồi đăng lên Releases kèm `SHA256SUMS.txt`.
+4. Bản macOS được build trên máy Mac có Developer ID (`./release.sh` với các biến ký ở dưới), rồi đưa lên cùng bản phát hành. Sau đó `SHA256SUMS.txt` được tính lại từ mọi gói trên bản phát hành.
 
 Muốn build trên máy Mac thì chạy `./release.sh` (địa chỉ khác: `./release.sh https://...`); kết quả nằm trong `build/release`. Mỗi gói chứa thư mục `SEOAIO Desktop` gồm ứng dụng, `LICENSE`, `NOTICE` và `THIRD_PARTY_NOTICES.md` (`scripts/pack.sh`). Bản build dùng `-trimpath`, nên file chạy không chứa đường dẫn trên máy build.
+
+Để macOS mở app mà không báo "Apple could not verify", hãy ký bằng Developer ID rồi gửi Apple công chứng (notarize). Trước khi chạy `./release.sh`, đặt các biến sau (`scripts/sign-macos.sh` sẽ dùng):
+- `SEOAIO_SIGN_IDENTITY`: chứng thư dùng để ký, ví dụ `Developer ID Application: Tên (TEAMID)`.
+- `SEOAIO_NOTARY_KEY`, `SEOAIO_NOTARY_KEY_ID`, `SEOAIO_NOTARY_ISSUER`: khoá API App Store Connect (file `.p8`), mã khoá và mã người cấp.
+
+Không đặt các biến này thì app chỉ có chữ ký tạm (ad-hoc). Đặt `SEOAIO_SIGN_IDENTITY=-` thì app được ký tạm nhưng có bật hardened runtime; dùng cách này để thử app trước khi ký thật.
 
 ## Phát triển
 
@@ -137,7 +144,7 @@ Danh sách directory nằm trong `internal/directory/directories.json`. Trước
 
 ## Giới hạn
 
-- Bản build chưa ký bằng chứng thư của nhà phát triển và chưa notarize: bản macOS chỉ có chữ ký tạm (ad-hoc). macOS và Windows sẽ cảnh báo khi mở lần đầu.
+- Bản Windows chưa được ký bằng chứng thư của nhà phát triển, nên Windows cảnh báo khi mở lần đầu. Bản macOS tự build mà không đặt `SEOAIO_SIGN_IDENTITY` chỉ có chữ ký tạm (ad-hoc), và macOS cũng sẽ cảnh báo.
 - Bản Windows và Linux được build trên GitHub Actions nhưng chưa được chạy thử trên máy thật.
 - Ứng dụng không tự cập nhật.
 - Link do JavaScript tạo ra sau khi tải trang không được nhìn thấy.
