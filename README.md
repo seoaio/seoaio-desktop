@@ -18,13 +18,23 @@ So mã kiểm tra với `SHA256SUMS.txt` trên cùng trang. Bản macOS được
 
 ## Cập nhật
 
-Khi mở và khi bạn bấm **Kiểm tra cập nhật** trong Cài đặt, ứng dụng đọc danh sách phiên bản trên GitHub (`api.github.com/repos/seoaio/seoaio-desktop/releases`). Ứng dụng không tự tải hay cài gì, cũng không kiểm tra theo giờ.
+Khi mở và khi bạn bấm **Kiểm tra cập nhật** trong Cài đặt, ứng dụng đọc danh sách phiên bản trên GitHub (`api.github.com/repos/seoaio/seoaio-desktop/releases`). Ứng dụng không kiểm tra theo giờ, và chỉ tải bản mới khi bạn bấm **Cập nhật ngay**.
 
-- Có bản mới hơn: một dòng báo ở đầu trang với nút **Tải bản mới** (mở gói cho hệ điều hành của bạn trong trình duyệt), **Xem thay đổi** và **Để sau**.
+- Có bản mới hơn: một dòng báo ở đầu trang với nút **Cập nhật ngay**, **Tải bản mới** (mở gói cho hệ điều hành của bạn trong trình duyệt), **Xem thay đổi** và **Để sau**.
 - Bản mới có ghi `[bắt buộc]` hoặc `[required]` trong ghi chú phát hành: ứng dụng khoá lại cho tới khi cài bản mới. Bỏ qua một bản bắt buộc rồi cài bản sau cũng vẫn phải cập nhật. Dữ liệu đang mở không mất.
 - Bản nháp (draft) và bản thử (pre-release) không được tính.
 
-Cài bản mới: tải về, thoát ứng dụng, thay ứng dụng cũ bằng bản mới rồi mở lại. Dữ liệu nằm riêng nên vẫn giữ nguyên.
+**Cập nhật ngay** (từ bản 1.2.0) hỏi lại trước, rồi:
+
+1. Đọc lại danh sách trên GitHub; giao diện không chọn được tải gì.
+2. Tải `SHA256SUMS.txt` và `SHA256SUMS.txt.sig`, kiểm tra chữ ký ed25519 bằng khoá công khai nằm sẵn trong ứng dụng (`internal/update/signature.go`). Chữ ký phủ cả số phiên bản, nên gói của bản này không giả làm bản khác được. Khoá bí mật không nằm trên GitHub, nên người chiếm được tài khoản GitHub cũng không đẩy được bản giả vào máy người dùng.
+3. Tải gói của hệ điều hành này (tối đa 300 MB) và so mã SHA-256 với dòng đã ký.
+4. Giải nén vào thư mục ẩn cạnh ứng dụng: chỉ lấy ứng dụng, chỉ nhận file và thư mục thường, không đường dẫn nào ra ngoài.
+5. Trên macOS, `codesign` kiểm tra mọi file mang chữ ký Developer ID của team `VMWF872JPJ` cho `vn.seoaio.desktop`, và Gatekeeper (`spctl`) kiểm tra Apple đã công chứng. File do ứng dụng tự tải không bị macOS đánh dấu là tải từ mạng, nên phải kiểm tra ở bước này.
+6. Thay ứng dụng: trên macOS thay cả gói `.app`; trên Windows đổi tên `SEOAIO.exe` đang chạy thành `SEOAIO.exe.old` (bản mới xoá nó khi mở); trên Linux thay file chạy. Hỏng ở bước nào thì ứng dụng cũ vẫn nguyên.
+7. Mở bản mới rồi thoát. Bản mới đợi bản cũ thoát hẳn (tối đa 30 giây) rồi mới mở cửa sổ, vì hai bản không được chạy cùng lúc.
+
+Ứng dụng phải nằm ở thư mục bạn ghi được. Trên macOS, ứng dụng mở thẳng từ thư mục tải về chạy từ một bản sao chỉ đọc (App Translocation); khi đó hãy kéo ứng dụng vào Applications trước. Bản phát hành chưa được ký thì chỉ có nút **Tải bản mới**: tải về, thoát ứng dụng, thay ứng dụng cũ bằng bản mới rồi mở lại. Dữ liệu nằm riêng nên vẫn giữ nguyên.
 
 ## Bốn phần
 
@@ -99,10 +109,10 @@ Bản phát hành có thể đặt sẵn địa chỉ SEOAIO khi build: `wails b
 
 1. **Không tự gửi gì.** `internal/confirm` phát mã dùng một lần cho đúng nội dung và nơi nhận đã xem, có hạn 15 phút. Chỉ bốn chỗ ghi ra ngoài: `wordpress.Send` cho một bài, `seoaio.Client.AddLinks` cho một lô link đã xem, `seoaio.Client.WriteDraft` cho một bài đã xem giá, và `publish.Client.Send` cho một bài đã xem lại ở một nơi có API; cả bốn chỉ chạy khi có xác nhận đó. `publish.Client.SignIn` chỉ chạy khi người dùng bấm Kết nối. `seoaio.Client.EstimateDraft` gửi bài để SEOAIO tính giá nhưng không ghi gì, và chỉ chạy khi người dùng bấm Xem chi phí. Bài, website, tài khoản, tag hay danh sách link thay đổi thì phải xem lại từ đầu. Ngoài ra chỉ có đăng nhập và đăng xuất SEOAIO, khi người dùng bấm.
 2. **Không có** lịch gửi, nút gửi hàng loạt, giải captcha, tự điền biểu mẫu hay tạo tài khoản. Riêng Telegraph không có cách đăng nào khác ngoài một mã tác giả do API của nó tạo; mã này chỉ được tạo khi người dùng bấm Kết nối.
-3. **Dữ liệu chỉ ở máy người dùng.** Ứng dụng chỉ gọi website WordPress của họ, các trang trong phần Theo dõi link, SEOAIO khi mở ứng dụng, khi người dùng bấm Tải lại, đăng nhập, gửi link, xem chi phí hoặc nhờ AI viết bài, hoặc đăng xuất (chỉ đọc không gian làm việc, website và credit, trừ lúc gửi link và nhờ viết bài), các nơi có API khi người dùng bấm Kết nối, Tải lại danh sách hoặc Đăng, và GitHub để đọc danh sách phiên bản (chỉ đọc, xem [Cập nhật](#cập-nhật)). Không có thống kê sử dụng.
+3. **Dữ liệu chỉ ở máy người dùng.** Ứng dụng chỉ gọi website WordPress của họ, các trang trong phần Theo dõi link, SEOAIO khi mở ứng dụng, khi người dùng bấm Tải lại, đăng nhập, gửi link, xem chi phí hoặc nhờ AI viết bài, hoặc đăng xuất (chỉ đọc không gian làm việc, website và credit, trừ lúc gửi link và nhờ viết bài), các nơi có API khi người dùng bấm Kết nối, Tải lại danh sách hoặc Đăng, và GitHub để đọc danh sách phiên bản và, khi người dùng bấm Cập nhật ngay, tải bản mới (chỉ đọc, xem [Cập nhật](#cập-nhật)). Không có thống kê sử dụng.
 4. **Không gọi địa chỉ nội bộ**, trừ website mà người dùng đã đánh dấu là chạy trên máy hoặc mạng nội bộ.
 
-`internal/rules` đọc mã nguồn để kiểm tra các quy tắc này, ví dụ chỉ `wordpress.go`, `seoaio/api.go` và `publish/send.go` được dùng `POST`, chỉ `seoaio/signin.go` được mở cổng nghe, và không file nào dùng bộ hẹn giờ. `TestWhatTheInterfaceCanCall` liệt kê mọi hàm giao diện gọi được. Nếu một test ở đây hỏng, hãy sửa mã chứ đừng nới test.
+`internal/rules` đọc mã nguồn để kiểm tra các quy tắc này, ví dụ chỉ `wordpress.go`, `seoaio/api.go` và `publish/send.go` được dùng `POST`, chỉ `seoaio/signin.go` được mở cổng nghe, chỉ `bridge/host.go` (mở thư mục) và `update/system.go` (`codesign`, `spctl` và mở bản mới) được chạy chương trình khác, và không file nào dùng bộ hẹn giờ. `TestWhatTheInterfaceCanCall` liệt kê mọi hàm giao diện gọi được. Nếu một test ở đây hỏng, hãy sửa mã chứ đừng nới test.
 
 ## Dữ liệu nằm ở đâu
 
@@ -145,7 +155,8 @@ Bản cho Windows build được từ macOS hoặc Linux, không cần trình bi
 2. Gắn tag trùng phiên bản đó, ví dụ `git tag v1.0.2 && git push origin v1.0.2`.
 3. GitHub Actions (`.github/workflows/release.yml`) build bản Windows và Linux, đặt sẵn địa chỉ `https://seoaio.org`, rồi đăng lên Releases kèm `SHA256SUMS.txt`.
 4. Bản macOS được build trên máy Mac có Developer ID (`./release.sh` với các biến ký ở dưới), rồi đưa lên cùng bản phát hành. Sau đó `SHA256SUMS.txt` được tính lại từ mọi gói trên bản phát hành.
-5. Khi bản cũ không còn dùng được nữa (ví dụ SEOAIO đổi API), ghi `[bắt buộc]` vào ghi chú của bản phát hành, ví dụ `gh release edit v1.0.2 --notes-file notes.md`. Mọi bản cũ hơn sẽ khoá lại cho tới khi cập nhật, nên chỉ đánh dấu khi thật cần.
+5. Khi đã đủ ba gói, tính lại `SHA256SUMS.txt` từ chính các gói đó và ký bằng khoá của bản phát hành: `go run ./scripts/signsums sign <file khoá> <phiên bản> SHA256SUMS.txt`, kiểm tra bằng `go run ./scripts/signsums check <phiên bản> SHA256SUMS.txt`, rồi đưa `SHA256SUMS.txt` và `SHA256SUMS.txt.sig` lên. Chưa có chữ ký thì ứng dụng chỉ mời tải về. Gói nào được build lại (ví dụ chạy lại CI) thì phải ký lại. Khoá mới tạo bằng `go run ./scripts/signsums new <file khoá>`; nửa công khai thêm vào `internal/update/signature.go` trong một bản được ký bằng khoá cũ.
+6. Khi bản cũ không còn dùng được nữa (ví dụ SEOAIO đổi API), ghi `[bắt buộc]` vào ghi chú của bản phát hành, ví dụ `gh release edit v1.0.2 --notes-file notes.md`. Mọi bản cũ hơn sẽ khoá lại cho tới khi cập nhật, nên chỉ đánh dấu khi thật cần.
 
 Muốn build trên máy Mac thì chạy `./release.sh` (địa chỉ khác: `./release.sh https://...`); kết quả nằm trong `build/release`. Mỗi gói chứa thư mục `SEOAIO Desktop` gồm ứng dụng, `LICENSE`, `NOTICE` và `THIRD_PARTY_NOTICES.md` (`scripts/pack.sh`). Bản build dùng `-trimpath`, nên file chạy không chứa đường dẫn trên máy build.
 
@@ -192,13 +203,13 @@ internal/seoaio      đăng nhập SEOAIO qua trình duyệt, không gian làm v
 internal/publish     đăng bài đã xem lại qua API của 15 loại nơi; send.go là file duy nhất gửi đi
 internal/markup      đổi bài giữa Markdown, HTML và chữ thường, không gọi mạng
 internal/adopt       chuyển dữ liệu cũ vào một website, chỉ khi người dùng bấm
-internal/update      hỏi GitHub có bản mới không, chỉ đọc
+internal/update      hỏi GitHub có bản mới không; khi bạn bấm, tải, kiểm tra chữ ký và thay ứng dụng
 internal/post, talk, directory, link, website, settings
 internal/store       SQLite và migration
 internal/secret      keychain
 internal/rules       test đọc mã nguồn để giữ các quy tắc
 frontend/src         React; mọi câu chữ nằm trong messages/vi.json và en.json
-scripts              đóng gói bản phát hành, ghi giấy phép của thư viện
+scripts              đóng gói bản phát hành, ký checksum (signsums), ghi giấy phép của thư viện
 ```
 
 Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, gồm hai phần:
@@ -214,7 +225,7 @@ Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, g
 
 - Bản Windows chưa được ký bằng chứng thư của nhà phát triển, nên Windows cảnh báo khi mở lần đầu. Bản macOS tự build mà không đặt `SEOAIO_SIGN_IDENTITY` chỉ có chữ ký tạm (ad-hoc), và macOS cũng sẽ cảnh báo.
 - Bản Windows và Linux được build trên GitHub Actions nhưng chưa được chạy thử trên máy thật.
-- Ứng dụng không tự cập nhật.
+- Ứng dụng chỉ tự cài bản mới khi bạn bấm **Cập nhật ngay**, và chỉ từ bản 1.2.0; bản cũ hơn phải tải bằng tay một lần. Nút này chưa được chạy thử trên Windows và Linux thật. Trên Linux cần nhân 5.3 trở lên để bản mới đợi bản cũ thoát.
 - Không dùng được khi chưa từng đăng nhập SEOAIO. Đã đăng nhập mà mất mạng thì vẫn dùng được với danh sách website đã lưu.
 - Link do JavaScript tạo ra sau khi tải trang không được nhìn thấy.
 - Trang trả về 404 hoặc 410 tính là một lần vắng link.

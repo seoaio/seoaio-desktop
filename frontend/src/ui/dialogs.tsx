@@ -44,8 +44,24 @@ export function Dialog({ title, onClose, children, footer, wide }: { title: stri
   )
 }
 
-/** Asks before something is lost. The safe answer has the focus. */
-export function Ask({ title, text, yes, no, onYes, onNo }: { title: string; text: string; yes: string; no?: string; onYes: () => Promise<unknown> | void; onNo: () => void }) {
+/** Asks before something is lost or changes for good. The safe answer has the focus. */
+export function Ask({
+  title,
+  text,
+  yes,
+  no,
+  kind = 'danger',
+  onYes,
+  onNo,
+}: {
+  title: string
+  text: string
+  yes: string
+  no?: string
+  kind?: 'danger' | 'primary'
+  onYes: () => Promise<unknown> | void
+  onNo: () => void
+}) {
   const { t } = useI18n()
   const go = useAction(async () => onYes())
   return (
@@ -57,7 +73,7 @@ export function Ask({ title, text, yes, no, onYes, onNo }: { title: string; text
           <Button data-first onClick={onNo}>
             {no ?? t('do.cancel')}
           </Button>
-          <Button kind="danger" busy={go.busy} onClick={() => void go.run()}>
+          <Button kind={kind} busy={go.busy} onClick={() => void go.run()}>
             {yes}
           </Button>
         </>

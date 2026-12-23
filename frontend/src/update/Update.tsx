@@ -1,13 +1,17 @@
-import { Download, ExternalLink, RefreshCw } from 'lucide-react'
+import { Download, ExternalLink, RefreshCw, RotateCw } from 'lucide-react'
 import { createContext, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, toFault, type Fault, type update } from '../api'
 import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
+import { useShell } from '../shell'
 import { Button, Card, FaultNotice, Loading, Notice } from '../ui/basics'
+import { Ask } from '../ui/dialogs'
 
 // The app asks GitHub for its newest release when it starts and when the person presses
 // "Kiểm tra cập nhật", never on a timer. A newer release is offered and can wait; one marked
-// "[bắt buộc]" closes the app until it is installed.
+// "[bắt buộc]" closes the app until it is installed. "Cập nhật ngay" installs a release whose
+// checksums SEOAIO signed: the Go side reads the list again, checks the signature (and, on
+// macOS, the Developer ID and the notarization), replaces the app and starts it.
 
 interface Updates {
   release: update.Release | undefined
@@ -58,6 +62,32 @@ function useOpen() {
   return useAction(api.app.Open)
 }
 
+/** Installs the release once the person agreed to lose unsaved changes and to the restart. */
+function InstallButton({ release, small = false, first = false }: { release: update.Release; small?: boolean; first?: boolean }) {
+  const { t } = useI18n()
+  const { leave } = useShell()
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <Button small={small} kind="primary" icon={RotateCw} data-first={first || undefined} onClick={() => leave(() => setAsking(true))}>
+        {t('update.install')}
+      </Button>
+      {asking && (
+        <Ask
+          kind="primary"
+          title={t('update.install_title', release.latest)}
+          text={t('update.install_text', release.latest)}
+          yes={t('update.install_yes')}
+          no={t('update.later')}
+          // The app quits when the new one is in place; a failure shows in the dialog.
+          onYes={() => api.app.InstallUpdate()}
+          onNo={() => setAsking(false)}
+        />
+      )}
+    </>
+  )
+}
+
 /** Offers a newer release at the top of every part, until the person puts it off. */
 export function UpdateBanner() {
   const { t } = useI18n()
@@ -70,7 +100,8 @@ export function UpdateBanner() {
         tone="good"
         action={
           <div className="flex shrink-0 flex-wrap gap-2">
-            <Button small kind="primary" icon={Download} onClick={() => void open.run(release.download)}>
+            {release.installable && <InstallButton small release={release} />}
+            <Button small kind={release.installable ? 'secondary' : 'primary'} icon={Download} onClick={() => void open.run(release.download)}>
               {t('update.download')}
             </Button>
             <Button small icon={ExternalLink} onClick={() => void open.run(release.page)}>
@@ -132,7 +163,8 @@ function Gate() {
       <p className="text-soft">{t('update.how')}</p>
       <FaultNotice fault={open.error ?? error} />
       <div className="flex flex-wrap gap-2">
-        <Button data-first kind="primary" icon={Download} onClick={() => void open.run(release.download)}>
+        {release.installable && <InstallButton first release={release} />}
+        <Button data-first={!release.installable || undefined} kind={release.installable ? 'secondary' : 'primary'} icon={Download} onClick={() => void open.run(release.download)}>
           {t('update.download_version', release.latest)}
         </Button>
         <Button icon={ExternalLink} onClick={() => void open.run(release.page)}>
@@ -170,9 +202,12 @@ export function UpdateCard({ version }: { version: string | undefined }) {
         <Notice
           tone={release.required ? 'warn' : 'good'}
           action={
-            <Button small kind="primary" icon={Download} onClick={() => void open.run(release.download)}>
-              {t('update.download')}
-            </Button>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {release.installable && <InstallButton small release={release} />}
+              <Button small kind={release.installable ? 'secondary' : 'primary'} icon={Download} onClick={() => void open.run(release.download)}>
+                {t('update.download')}
+              </Button>
+            </div>
           }
         >
           {t(release.required ? 'update.required_short' : 'update.available', release.latest, release.current)}

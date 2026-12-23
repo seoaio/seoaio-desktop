@@ -73,6 +73,8 @@ func TestNewerReleaseIsOffered(t *testing.T) {
 		Download:  pages + "download/v1.0.2/seoaio-desktop-macos.zip",
 		Notes:     "Sửa lỗi nhỏ.\n- Một",
 		Published: time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC),
+		// No signed checksums: offered for download only.
+		files: files{name: "seoaio-desktop-macos.zip", pack: pages + "download/v1.0.2/seoaio-desktop-macos.zip", sums: pages + "download/v1.0.2/SHA256SUMS.txt"},
 	}, got)
 
 	got, err = c.Check(t.Context(), "1.0.1", "windows")

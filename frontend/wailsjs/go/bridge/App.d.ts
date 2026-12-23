@@ -8,6 +8,8 @@ export function CheckUpdate():Promise<update.Release>;
 
 export function Info():Promise<bridge.Info>;
 
+export function InstallUpdate():Promise<void>;
+
 export function Open(arg1:string):Promise<void>;
 
 export function OpenDataDir():Promise<void>;

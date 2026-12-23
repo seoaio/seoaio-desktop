@@ -1,12 +1,15 @@
-// Package update asks GitHub whether a newer release of the app exists. It only reads, when the
-// app starts and when the person asks. It downloads and installs nothing: the person gets the new
-// version in their browser.
+// Package update asks GitHub whether a newer release of the app exists, when the app starts and
+// when the person asks, and installs it when the person presses "Cập nhật ngay": it downloads the
+// package of this system, checks that a key of the app signed its checksum for that version and,
+// on macOS, that Apple vouches for the Developer ID of SEOAIO, then puts it in the place of the
+// running app and starts it. The person can also download the package in their browser.
 //
 // A release whose notes hold "[bắt buộc]" or "[required]" must be installed: the interface then
 // stays closed until the person updates. A newer release without the mark is only offered.
 package update
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,12 +60,25 @@ type Release struct {
 	Download  string    `json:"download"`
 	Notes     string    `json:"notes"`
 	Published time.Time `json:"published" ts_type:"string"`
+	// Installable is true when the release holds the package of this system with signed
+	// checksums, so that the app can install it itself.
+	Installable bool `json:"installable"`
+	// files are what Install reads. The interface never names them.
+	files files
+}
+
+// files of a release, at addresses of the releases of the app.
+type files struct {
+	name, pack, sums, signature string
 }
 
 // Checker reads the list of releases.
 type Checker struct {
 	// URL of the list; empty means Releases.
 	URL string
+	// Pages is where the releases and their packages are; empty means those on GitHub. Tests
+	// serve them on this computer.
+	Pages string
 	// LocalHosts lets a list on this computer answer, in tests.
 	LocalHosts []string
 }
@@ -92,7 +108,8 @@ func (c Checker) Check(ctx context.Context, current, system string) (Release, er
 	if err != nil {
 		return Release{}, err
 	}
-	out := Release{Current: current, Latest: current, Page: pages}
+	base := c.base()
+	out := Release{Current: current, Latest: current, Page: base}
 	best := running
 	for _, r := range list {
 		v, ok := parse(r.Tag)
@@ -104,11 +121,16 @@ func (c Checker) Check(ctx context.Context, current, system string) (Release, er
 		if compare(v, best) > 0 {
 			best = v
 			out.Latest = strings.TrimPrefix(r.Tag, "v")
-			out.Page = own(r.Page, pages)
-			out.Download = out.Page
-			if i := slices.IndexFunc(r.Assets, func(a asset) bool { return a.Name == packages[system] }); i >= 0 {
-				out.Download = own(r.Assets[i].Download, out.Page)
+			out.Page = own(r.Page, base, base)
+			find := func(name string) string {
+				if i := slices.IndexFunc(r.Assets, func(a asset) bool { return a.Name == name }); i >= 0 && name != "" {
+					return own(r.Assets[i].Download, base, "")
+				}
+				return ""
 			}
+			out.files = files{name: packages[system], pack: find(packages[system]), sums: find(sumsFile), signature: find(signatureFile)}
+			out.Installable = out.files.pack != "" && out.files.sums != "" && out.files.signature != ""
+			out.Download = cmp.Or(out.files.pack, out.Page)
 			out.Notes = short(r.Body)
 			out.Published = r.Published
 		}
@@ -151,9 +173,12 @@ func (c Checker) read(ctx context.Context) ([]answer, error) {
 	return list, nil
 }
 
-// own keeps an address only when it leads to the releases of the app: the interface opens it.
-func own(address, fallback string) string {
-	if strings.HasPrefix(address, pages) && !strings.ContainsAny(address, " \"'<>\\") {
+func (c Checker) base() string { return cmp.Or(c.Pages, pages) }
+
+// own keeps an address only when it leads to the releases of the app: the interface opens it,
+// and Install downloads from it.
+func own(address, base, fallback string) string {
+	if strings.HasPrefix(address, base) && !strings.ContainsAny(address, " \"'<>\\") {
 		return address
 	}
 	return fallback

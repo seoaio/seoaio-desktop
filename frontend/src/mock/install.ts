@@ -77,6 +77,7 @@ const release = (kind: string | null): update.Release => {
     download: 'https://github.com/seoaio/seoaio-desktop/releases/download/v1.1.0/seoaio-desktop-macos.zip',
     notes: newer ? `Đăng nhập SEOAIO trước khi dùng.${kind === 'required' ? ' [bắt buộc]' : ''}\n- Danh bạ 690 nơi đặt link\n- Báo khi có bản mới` : '',
     published: newer ? '2026-12-23T08:00:00Z' : '0001-01-01T00:00:00Z',
+    installable: newer,
   }
 }
 
@@ -456,6 +457,11 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
     App: {
       Info: () => ({ version: data.release.current, dataDir: '/Users/ban/Library/Application Support/SEOAIO' }),
       CheckUpdate: () => data.release,
+      // The real one quits the app once the new one is in place.
+      InstallUpdate: () => {
+        if (!data.release.newer) fail('update.none')
+        if (!data.release.installable) fail('update.no_package', data.release.latest)
+      },
       Settings: () => data.settings,
       SaveSettings: (s: settings.Settings) => void (data.settings = s),
       Open: () => undefined,

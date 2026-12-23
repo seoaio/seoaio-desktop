@@ -462,6 +462,7 @@ export namespace update {
 	    download: string;
 	    notes: string;
 	    published: string;
+	    installable: boolean;
 	}
 
 }

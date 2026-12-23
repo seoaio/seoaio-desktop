@@ -6,6 +6,10 @@
 // it written after a review, and signing out; and the sender to the places of the catalog, for
 // one reviewed post and for connecting an account. Each acts when the person asks. A new place
 // needs a new line below, on purpose.
+//
+// Two places start programs of the system: the window, to show a folder, and the update, which
+// has macOS check the signature of a new release and starts the release once it is in place,
+// when the person pressed "Cập nhật ngay".
 package rules
 
 import (
@@ -82,6 +86,8 @@ func imports(file *ast.File) []string {
 func TestWhereTheAppMayAct(t *testing.T) {
 	const sender, account, network, window = "internal/wordpress/wordpress.go", "internal/seoaio/api.go", "internal/guard/guard.go", "internal/bridge/host.go"
 	const places = "internal/publish/send.go"
+	// Checks the new app with codesign and spctl, and starts it.
+	const updater = "internal/update/system.go"
 	// Only the sign-in to SEOAIO listens, on 127.0.0.1 and for one answer of the browser.
 	const callback = "internal/seoaio/signin.go"
 	none := []string{}
@@ -92,7 +98,7 @@ func TestWhereTheAppMayAct(t *testing.T) {
 		"net.Dial": none, "net.DialTimeout": none, "tls.Dial": none,
 		"net.ListenConfig": {callback}, "http.Server": {callback}, "net.Listen": none, "net.ListenTCP": none, "net.ListenPacket": none,
 		"http.ListenAndServe": none, "http.ListenAndServeTLS": none, "http.Serve": none,
-		"exec.CommandContext": {window}, "exec.Command": none, "os.StartProcess": none,
+		"exec.CommandContext": {window, updater}, "exec.Command": none, "os.StartProcess": none,
 		"time.NewTicker": none, "time.Tick": none, "time.NewTimer": none, "time.After": none, "time.AfterFunc": none, "time.Sleep": none,
 	}
 	used := map[string]bool{}

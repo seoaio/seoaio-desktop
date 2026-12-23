@@ -32,6 +32,8 @@ type Host interface {
 	SaveFile(title, name string, kind File) (string, error)
 	Emit(event string, data any)
 	OpenFolder(dir string) error
+	// Quit closes the window and ends the app.
+	Quit()
 }
 
 // Window is the Host of the real app.
@@ -79,6 +81,9 @@ func (w *Window) SaveFile(title, name string, kind File) (string, error) {
 
 // Emit tells the interface that something happened.
 func (w *Window) Emit(event string, data any) { runtime.EventsEmit(w.Context(), event, data) }
+
+// Quit closes the window and ends the app.
+func (w *Window) Quit() { runtime.Quit(w.Context()) }
 
 // OpenFolder shows a folder in the file manager.
 func (w *Window) OpenFolder(dir string) error {

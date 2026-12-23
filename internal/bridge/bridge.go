@@ -27,7 +27,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.1.1"
+const Version = "1.2.0"
 
 // Bound is what the interface can call.
 type Bound struct {
@@ -61,7 +61,7 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 		DB: db, Vault: vault, Remote: publish.Client{}, Desk: confirm.NewDesk(), Places: places, Drafts: account, Posts: posts, Marks: places, Now: time.Now,
 	}
 	return Bound{
-		App:         &App{settings: looks, host: host, dataDir: dataDir, updates: update.Checker{}},
+		App:         &App{settings: looks, host: host, dataDir: dataDir, updates: update.Checker{}, installs: update.Installer{}},
 		Websites:    &Websites{svc: sites, host: host},
 		Posts:       &Posts{svc: posts, host: host, scope: account},
 		Talks:       &Talks{svc: &talk.Service{Repo: talk.Storage{DB: db}}, host: host, scope: account},
@@ -88,12 +88,22 @@ type Updates interface {
 	Check(ctx context.Context, current, system string) (update.Release, error)
 }
 
-// App offers settings, the way out to the browser and the check for a new version.
+// Installs puts a release in the place of this app and starts it.
+type Installs interface {
+	Install(ctx context.Context, r update.Release) (string, error)
+	Restart(start string) error
+}
+
+// App offers settings, the way out to the browser, the check for a new version and its
+// installation.
 type App struct {
 	settings *settings.Service
 	host     Host
 	dataDir  string
 	updates  Updates
+	installs Installs
+	// installing lets one installation run at a time.
+	installing sync.Mutex
 }
 
 // Info describes this installation.
@@ -118,6 +128,33 @@ func (a *App) Open(address string) error { return openAddress(a.host, address) }
 // app starts and when the person asks, never on a timer.
 func (a *App) CheckUpdate() (update.Release, error) {
 	return a.updates.Check(a.host.Context(), Version, goruntime.GOOS)
+}
+
+// InstallUpdate puts the newest release in the place of this app, starts it and quits. It reads
+// the list of releases again, so the interface cannot name what is installed. When it fails,
+// this app stays as it was.
+func (a *App) InstallUpdate() error {
+	if !a.installing.TryLock() {
+		return fault.New("update.busy")
+	}
+	defer a.installing.Unlock()
+	ctx := a.host.Context()
+	r, err := a.updates.Check(ctx, Version, goruntime.GOOS)
+	if err != nil {
+		return err
+	}
+	if !r.Newer {
+		return fault.New("update.none")
+	}
+	start, err := a.installs.Install(ctx, r)
+	if err != nil {
+		return err
+	}
+	if err := a.installs.Restart(start); err != nil {
+		return fault.New("update.restart", r.Latest).WithCause(err)
+	}
+	a.host.Quit()
+	return nil
 }
 
 // OpenDataDir shows where the data is.

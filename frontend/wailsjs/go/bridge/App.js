@@ -10,6 +10,10 @@ export function Info() {
   return window['go']['bridge']['App']['Info']();
 }
 
+export function InstallUpdate() {
+  return window['go']['bridge']['App']['InstallUpdate']();
+}
+
 export function Open(arg1) {
   return window['go']['bridge']['App']['Open'](arg1);
 }

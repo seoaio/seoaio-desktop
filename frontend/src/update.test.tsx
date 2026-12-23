@@ -10,12 +10,13 @@ beforeEach(() => {
 })
 const user = userEvent.setup()
 const called = (name: string) => mock.calls.filter((c) => c.name === name)
-const newer = (required: boolean) => {
+const newer = (required: boolean, installable = false) => {
   mock.data.release = {
     ...mock.data.release,
     latest: '1.1.0',
     newer: true,
     required,
+    installable,
     notes: required ? 'Đăng nhập trước khi dùng. [bắt buộc]' : 'Sửa lỗi nhỏ.',
     published: '2026-12-23T08:00:00Z',
   }
@@ -76,9 +77,61 @@ test('Settings shows the version and checks on demand; a failed check at the sta
   await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /Cài đặt/ }))
   const card = within((await screen.findByRole('heading', { name: 'Cập nhật' })).closest('section') as HTMLElement)
   await card.findByText('Phiên bản 1.0.1')
-  card.getByText('Không hỏi được GitHub về bản mới. Kiểm tra mạng rồi thử lại.')
+  card.getByText('Không kết nối được GitHub để hỏi hoặc tải bản mới. Kiểm tra mạng rồi thử lại.')
   await user.click(card.getByRole('button', { name: 'Kiểm tra cập nhật' }))
   await card.findByText('Bạn đang dùng bản mới nhất.')
   expect(called('App.CheckUpdate')).toHaveLength(2)
   screen.getByText(/Đến GitHub: khi mở ứng dụng/)
+})
+
+test('"Cập nhật ngay" asks first, then installs the release, which the Go side checks again', async () => {
+  newer(false, true)
+  render(<App />)
+  const banner = within((await screen.findByText(/Đã có SEOAIO Desktop 1.1.0/)).closest('[role=status]') as HTMLElement)
+  await user.click(banner.getByRole('button', { name: 'Cập nhật ngay' }))
+  const ask = within(await screen.findByRole('dialog', { name: 'Cập nhật lên bản 1.1.0?' }))
+  ask.getByText(/kiểm tra chữ ký của SEOAIO, thay bản đang dùng rồi tự mở lại/)
+  expect(document.activeElement).toBe(ask.getByRole('button', { name: 'Để sau' }))
+  await user.click(ask.getByRole('button', { name: 'Để sau' }))
+  expect(called('App.InstallUpdate')).toHaveLength(0)
+
+  // A failure stays in the dialog; the app goes on as it was.
+  mock.failNext('App.InstallUpdate', 'update.bad_signature', '1.1.0')
+  await user.click(banner.getByRole('button', { name: 'Cập nhật ngay' }))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Cập nhật lên bản 1.1.0?' }))
+  await user.click(dialog.getByRole('button', { name: 'Cập nhật và mở lại' }))
+  await dialog.findByText('Gói của bản 1.1.0 không có chữ ký đúng của SEOAIO, nên không được cài. Ứng dụng vẫn giữ nguyên.')
+  await user.click(dialog.getByRole('button', { name: 'Cập nhật và mở lại' }))
+  await waitFor(() => expect(called('App.InstallUpdate')).toHaveLength(2))
+  expect(called('App.InstallUpdate')[1]?.args).toEqual([])
+
+  // In Settings too, and the text being written is not lost unasked.
+  await user.click(dialog.getByRole('button', { name: 'Để sau' }))
+  await user.type(await screen.findByLabelText(/^Tiêu đề/), 'Bài mới')
+  await user.click(banner.getByRole('button', { name: 'Cập nhật ngay' }))
+  const leave = within(await screen.findByRole('dialog'))
+  await user.click(leave.getByRole('button', { name: 'Bỏ thay đổi' }))
+  dialog = within(await screen.findByRole('dialog', { name: 'Cập nhật lên bản 1.1.0?' }))
+  await user.click(dialog.getByRole('button', { name: 'Cập nhật và mở lại' }))
+  await waitFor(() => expect(called('App.InstallUpdate')).toHaveLength(3))
+})
+
+test('without signed checksums the release is only offered for download', async () => {
+  newer(false, false)
+  render(<App />)
+  const banner = within((await screen.findByText(/Đã có SEOAIO Desktop 1.1.0/)).closest('[role=status]') as HTMLElement)
+  expect(banner.queryByRole('button', { name: 'Cập nhật ngay' })).toBeNull()
+  banner.getByRole('button', { name: 'Tải bản mới' })
+})
+
+test('a required version can be installed from the gate', async () => {
+  newer(true, true)
+  render(<App />)
+  const gate = within(await screen.findByRole('alertdialog', { name: 'Cần cập nhật SEOAIO Desktop' }))
+  expect(document.activeElement).toBe(gate.getByRole('button', { name: 'Cập nhật ngay' }))
+  gate.getByRole('button', { name: 'Tải bản 1.1.0' })
+  await user.click(gate.getByRole('button', { name: 'Cập nhật ngay' }))
+  const ask = within(await screen.findByRole('dialog', { name: 'Cập nhật lên bản 1.1.0?' }))
+  await user.click(ask.getByRole('button', { name: 'Cập nhật và mở lại' }))
+  await waitFor(() => expect(called('App.InstallUpdate')).toHaveLength(1))
 })

@@ -18,6 +18,7 @@ import (
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/store"
+	"seoaio/desktop/internal/update"
 )
 
 // A placeholder is committed in dist, so that tests run before the interface was built.
@@ -33,6 +34,8 @@ func main() {
 }
 
 func run() (err error) {
+	// After an update, the old copy may still be closing.
+	update.Settle(os.Args[1:])
 	ui, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		return fmt.Errorf("open interface: %w", err)

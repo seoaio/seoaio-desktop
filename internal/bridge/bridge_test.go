@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -37,6 +38,7 @@ type fakeHost struct {
 	opened []string
 	file   string
 	events int
+	quit   int
 }
 
 func (h *fakeHost) Context() context.Context                     { return h.ctx }
@@ -45,6 +47,7 @@ func (h *fakeHost) PickFile(string, File) (string, error)        { return h.file
 func (h *fakeHost) SaveFile(_, _ string, _ File) (string, error) { return h.file, nil }
 func (h *fakeHost) Emit(string, any)                             { h.events++ }
 func (h *fakeHost) OpenFolder(dir string) error                  { h.opened = append(h.opened, dir); return nil }
+func (h *fakeHost) Quit()                                        { h.quit++ }
 
 // start opens the app signed in to a workspace, working for the website s1.
 func start(t *testing.T) (Bound, *fakeHost, string) {
@@ -116,11 +119,12 @@ func TestVersionIsTheOneOfTheRelease(t *testing.T) {
 // for one reviewed batch, and Publish.Send, for one reviewed text and one place of the catalog.
 // Publish.Connect may, when the person connects an account there. SEOAIO.SignIn and SignOut
 // change only the key of this app.
-// App.CheckUpdate only reads the list of releases on GitHub. SEOAIO.Overview only reads the
-// workspace; ChooseSite and Adopt change only this computer.
+// App.CheckUpdate only reads the list of releases on GitHub; App.InstallUpdate reads it again
+// and installs the newest release, from GitHub, when its signature is right. SEOAIO.Overview
+// only reads the workspace; ChooseSite and Adopt change only this computer.
 func TestWhatTheInterfaceCanCall(t *testing.T) {
 	want := []string{
-		"App.CheckUpdate", "App.Info", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
+		"App.CheckUpdate", "App.Info", "App.InstallUpdate", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
 		"Directories.Delete", "Directories.Export", "Directories.Import", "Directories.List", "Directories.PickLogo", "Directories.Profile",
 		"Directories.Save", "Directories.SaveMark", "Directories.SaveProfile",
 		"Links.Add", "Links.Check", "Links.CheckAll", "Links.Delete", "Links.List", "Links.StopChecking",
@@ -181,6 +185,56 @@ func TestCheckUpdateNamesThisApp(t *testing.T) {
 	require.Equal(t, goruntime.GOOS, fake.system)
 	_, real := New(nil, "", &secrettest.Vault{}, &fakeHost{}).App.updates.(update.Checker)
 	require.True(t, real, "the app asks GitHub")
+}
+
+type fakeInstalls struct {
+	got      []update.Release
+	started  []string
+	failWith error
+	restart  error
+}
+
+func (f *fakeInstalls) Install(_ context.Context, r update.Release) (string, error) {
+	f.got = append(f.got, r)
+	return "/Applications/SEOAIO Desktop.app", f.failWith
+}
+
+func (f *fakeInstalls) Restart(start string) error {
+	f.started = append(f.started, start)
+	return f.restart
+}
+
+// The newest release is installed after a check of its own, then started, and this copy quits.
+func TestInstallUpdate(t *testing.T) {
+	b, h, _ := start(t)
+	installs := &fakeInstalls{}
+	b.App.updates, b.App.installs = &fakeUpdates{}, installs
+	require.NoError(t, b.App.InstallUpdate())
+	require.Equal(t, "9.9.9", installs.got[0].Latest)
+	require.Equal(t, []string{"/Applications/SEOAIO Desktop.app"}, installs.started)
+	require.Equal(t, 1, h.quit)
+
+	// When it fails, nothing starts and this copy goes on.
+	installs.failWith = fault.New("update.bad_signature", "9.9.9")
+	require.Equal(t, "update.bad_signature", fault.CodeOf(b.App.InstallUpdate()))
+	require.Len(t, installs.started, 1)
+	installs.failWith, installs.restart = nil, errors.New("no open")
+	require.Equal(t, "update.restart", fault.CodeOf(b.App.InstallUpdate()))
+	require.Equal(t, 1, h.quit)
+
+	// Nothing newer: nothing is installed.
+	b.App.updates = upToDate{}
+	installs.got = nil
+	require.Equal(t, "update.none", fault.CodeOf(b.App.InstallUpdate()))
+	require.Empty(t, installs.got)
+	_, real := New(nil, "", &secrettest.Vault{}, &fakeHost{}).App.installs.(update.Installer)
+	require.True(t, real)
+}
+
+type upToDate struct{}
+
+func (upToDate) Check(_ context.Context, current, _ string) (update.Release, error) {
+	return update.Release{Current: current, Latest: current}, nil
 }
 
 func TestFromWebsiteToSentPostThroughTheInterface(t *testing.T) {
