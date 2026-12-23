@@ -49,6 +49,8 @@ interface Data extends PublishData {
   /** Accounts at places, with the website they belong to and the password the keychain keeps. */
   placeAccounts: (directory.Account & { siteId: string; password: string })[]
   profiles: Record<string, directory.Profile>
+  /** The email of the person who signed the app in, as SEOAIO said it; empty when it never said. */
+  email: string
   earlier: adopt.Counts
   /** Posts SEOAIO wrote for one place. */
   drafts: seoaio.Draft[]
@@ -147,6 +149,7 @@ const empty = (): Data => ({
   plan: freePlan,
   placeAccounts: [],
   profiles: {},
+  email: '',
   earlier: nothingEarlier,
   drafts: [],
   accounts: [],
@@ -185,6 +188,7 @@ const example = (): Data => ({
       logoPath: '',
     },
   },
+  email: 'lan@doigio.example',
   earlier: nothingEarlier,
   drafts: [],
   accounts: [],
@@ -488,6 +492,11 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
   }
   /** The website the app works for; nothing else can be reached without one. */
   const here = () => (data.account.signedIn && data.site) || fail(data.account.signedIn ? 'seoaio.no_site' : 'seoaio.not_signed_in')
+  // As in Go: without an email of its own, a profile has the email of the person who signed in.
+  const profileOf = (site: string): directory.Profile => {
+    const p = data.profiles[site] ?? noProfile
+    return p.email ? p : { ...p, email: data.email }
+  }
   const changeVersion = (postId: string, v: post.Version) => {
     const p = find(data.posts, postId, 'post.not_found')
     put(data.posts, { ...p, versions: p.versions.map((x) => (x.websiteId === v.websiteId ? v : x)) })
@@ -668,7 +677,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         let account = accountId ? (there.find((a) => a.id === accountId) ?? fail('directory.account_not_found')) : there[0]
         const created = !account
         if (!account) {
-          const email = (data.profiles[site] ?? noProfile).email
+          const email = profileOf(site).email
           if (!email) fail('register.no_email')
           const name = (data.sites.find((x) => x.id === site)?.name ?? '')
             .normalize('NFD')
@@ -694,7 +703,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         const { siteId: _site, password: _password, ...shown } = account
         return { browser: 'Google Chrome', account: shown, created }
       },
-      Profile: () => data.profiles[here()] ?? noProfile,
+      Profile: () => profileOf(here()),
       SaveProfile: (p: directory.Profile) => {
         if (p.short.length > 500) fail('profile.short_too_long', 500)
         data.profiles[here()] = p

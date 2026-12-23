@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,6 +21,8 @@ import (
 const (
 	timeout   = 30 * time.Second
 	maxAnswer = 4 << 20
+	// maxEmail is the longest address that mail servers take (RFC 5321).
+	maxEmail = 254
 	// chunk is the most links SEOAIO takes in one request.
 	chunk = 200
 )
@@ -94,6 +97,27 @@ func (Client) Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, erro
 		info.Plan = Plan{Code: got.Plan.Code, Name: got.Plan.Name, Paid: got.Plan.PaidFeatures}
 	}
 	return info, nil
+}
+
+// Person reads the email of the person who let this app sign in. It only reads.
+func (Client) Person(ctx context.Context, s Server, key secret.Text) (string, error) {
+	c, err := client(s, false)
+	if err != nil {
+		return "", err
+	}
+	defer c.CloseIdleConnections()
+	var got struct {
+		Email string `json:"email"`
+	}
+	if err := call(ctx, c, s, http.MethodGet, "/auth/desktop/session", key, nil, &got); err != nil {
+		return "", err
+	}
+	// Only a bare address, which goes into forms as it is.
+	a, err := mail.ParseAddress(got.Email)
+	if err != nil || a.Name != "" || a.Address != got.Email || len(got.Email) > maxEmail {
+		return "", fault.New("seoaio.bad_answer")
+	}
+	return got.Email, nil
 }
 
 // Sites lists the websites of the workspace. It only reads.

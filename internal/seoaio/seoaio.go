@@ -165,6 +165,8 @@ type SignedOut struct {
 type API interface {
 	Exchange(ctx context.Context, s Server, code, verifier, redirect string) (Session, error)
 	Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, error)
+	// Person is the email of the person who let the app sign in.
+	Person(ctx context.Context, s Server, key secret.Text) (string, error)
 	Sites(ctx context.Context, s Server, key secret.Text, workspaceID string) ([]Site, error)
 	// AddLinks works only with a ticket for exactly this batch.
 	AddLinks(ctx context.Context, ticket confirm.Ticket, s Server, key secret.Text, b Batch) (int, error)
@@ -284,11 +286,12 @@ func (s *Service) SignIn(ctx context.Context, address string, allowLocal bool, l
 		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
 			return err
 		}
-		// The plan of another workspace must not carry over: it is read again with the websites.
+		// The plan of another workspace, and the email of another person, must not carry over: they
+		// are read again with the websites.
 		_, err := tx.ExecContext(ctx, `INSERT INTO seoaio_account (id, server, allow_local, workspace_id, workspace_name, device, signed_in_at, site_id) VALUES (1, ?, ?, ?, ?, ?, ?, '')
 			ON CONFLICT (id) DO UPDATE SET server = excluded.server, allow_local = excluded.allow_local, workspace_id = excluded.workspace_id,
 			workspace_name = excluded.workspace_name, device = excluded.device, signed_in_at = excluded.signed_in_at, site_id = '',
-			plan_code = '', plan_name = '', plan_paid = 0`,
+			plan_code = '', plan_name = '', plan_paid = 0, email = ''`,
 			a.Server, a.AllowLocal, a.WorkspaceID, a.WorkspaceName, a.Device, now.UnixMilli())
 		return err
 	})
@@ -448,7 +451,7 @@ func (s *Service) forget(ctx context.Context) error {
 		return err
 	}
 	err := store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = '', site_id = '', plan_code = '', plan_name = '', plan_paid = 0"); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = '', site_id = '', plan_code = '', plan_name = '', plan_paid = 0, email = ''"); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site")

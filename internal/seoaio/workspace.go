@@ -9,6 +9,7 @@ import (
 
 	"seoaio/desktop/internal/adopt"
 	"seoaio/desktop/internal/fault"
+	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/store"
 )
 
@@ -29,6 +30,10 @@ func (s *Service) Overview(ctx context.Context, language string) (Overview, erro
 	var sites []Site
 	if err == nil {
 		sites, err = s.API.Sites(ctx, server, key, a.WorkspaceID)
+	}
+	email := ""
+	if err == nil {
+		email, err = s.person(ctx, server, key)
 	}
 	switch {
 	case fault.CodeOf(err) == "seoaio.signed_out":
@@ -52,7 +57,7 @@ func (s *Service) Overview(ctx context.Context, language string) (Overview, erro
 		if info.WorkspaceName != "" {
 			out.Account.WorkspaceName = info.WorkspaceName
 		}
-		if err := s.keep(ctx, out.Account.WorkspaceName, info.Plan, sites); err != nil {
+		if err := s.keep(ctx, out.Account.WorkspaceName, info.Plan, email, sites); err != nil {
 			return Overview{}, err
 		}
 	}
@@ -64,8 +69,35 @@ func (s *Service) Overview(ctx context.Context, language string) (Overview, erro
 	return out, err
 }
 
-// keep stores the websites and the plan as SEOAIO listed them, for working offline.
-func (s *Service) keep(ctx context.Context, workspaceName string, plan Plan, sites []Site) error {
+// person asks SEOAIO who signed the app in. An older SEOAIO does not say, and then the email
+// of the last visit stays; only a key SEOAIO no longer knows stops the visit.
+func (s *Service) person(ctx context.Context, server Server, key secret.Text) (string, error) {
+	email, err := s.API.Person(ctx, server, key)
+	switch {
+	case err == nil:
+		return email, nil
+	case fault.CodeOf(err) == "seoaio.signed_out" || ctx.Err() != nil:
+		return "", err
+	}
+	return s.Email(ctx)
+}
+
+// Email is the email of the person who let the app sign in, as SEOAIO said last; empty when it
+// never said or nobody is signed in.
+func (s *Service) Email(ctx context.Context) (string, error) {
+	var email string
+	err := s.DB.QueryRowContext(ctx, "SELECT email FROM seoaio_account WHERE id = 1").Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read email: %w", err)
+	}
+	return email, nil
+}
+
+// keep stores the websites, the plan and the email as SEOAIO gave them, for working offline.
+func (s *Service) keep(ctx context.Context, workspaceName string, plan Plan, email string, sites []Site) error {
 	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
 			return fmt.Errorf("keep websites: %w", err)
@@ -77,8 +109,8 @@ func (s *Service) keep(ctx context.Context, workspaceName string, plan Plan, sit
 				return fmt.Errorf("keep websites: %w", err)
 			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_name = ?, plan_code = ?, plan_name = ?, plan_paid = ? WHERE id = 1",
-			workspaceName, plan.Code, plan.Name, plan.Paid)
+		_, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_name = ?, plan_code = ?, plan_name = ?, plan_paid = ?, email = ? WHERE id = 1",
+			workspaceName, plan.Code, plan.Name, plan.Paid, email)
 		if err != nil {
 			return fmt.Errorf("keep workspace: %w", err)
 		}

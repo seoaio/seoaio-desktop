@@ -23,6 +23,15 @@ type Service struct {
 	// Vault keeps the passwords of the accounts at places.
 	Vault secret.Vault
 	Plans Plans
+	// Person gives a profile without an email of its own the email of the person signed in to
+	// SEOAIO. Without it, such a profile has no email.
+	Person Person
+}
+
+// Person is who signed the app in to SEOAIO.
+type Person interface {
+	// Email is the email of the person as SEOAIO said last, or "" when it never said.
+	Email(ctx context.Context) (string, error)
 }
 
 const maxNote = 2000
@@ -193,9 +202,15 @@ const (
 	maxLong  = 10_000
 )
 
-// Profile returns what directories ask for, for one website on SEOAIO.
+// Profile returns what directories ask for, for one website on SEOAIO. Without an email of its
+// own it has the email of the person signed in to SEOAIO.
 func (s *Service) Profile(ctx context.Context, siteID string) (Profile, error) {
-	return s.Repo.Profile(ctx, siteID)
+	p, err := s.Repo.Profile(ctx, siteID)
+	if err != nil || p.Email != "" || s.Person == nil {
+		return p, err
+	}
+	p.Email, err = s.Person.Email(ctx)
+	return p, err
 }
 
 // SaveProfile stores what directories ask for, for one website on SEOAIO.

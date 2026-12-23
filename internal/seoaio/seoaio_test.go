@@ -41,6 +41,8 @@ type website struct {
 	sites string
 	// plan is the plan in the answer about the key, empty like an older SEOAIO.
 	plan string
+	// person is the answer about who signed the app in; empty, SEOAIO is older and has no such answer.
+	person string
 	// estimates and orders are the bodies of the requests for a post for a place; task answers
 	// the nth question about the task, and asks keeps the questions.
 	estimates []map[string]any
@@ -50,6 +52,12 @@ type website struct {
 }
 
 const twoSites = `[{"id":"s1","name":"Đồi Gió","domain":"doigio.vn","url":"https://doigio.vn"},{"id":"s2","name":"Blog","domain":"blog.vn","url":"https://blog.vn"}]`
+
+func (w *website) answerPerson(json string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.person = json
+}
 
 func (w *website) answerSites(json string) {
 	w.mu.Lock()
@@ -142,6 +150,18 @@ func newWebsite(t *testing.T) *website {
 		answer := w.task(len(w.asks))
 		w.mu.Unlock()
 		_, _ = io.WriteString(rw, answer)
+	})
+	mux.HandleFunc("GET /api/v1/auth/desktop/session", func(rw http.ResponseWriter, r *http.Request) {
+		if !authorized(rw, r) {
+			return
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if w.person == "" {
+			rw.WriteHeader(http.StatusMethodNotAllowed) // as an older SEOAIO, which knows only DELETE here
+			return
+		}
+		_, _ = io.WriteString(rw, w.person)
 	})
 	mux.HandleFunc("DELETE /api/v1/auth/desktop/session", func(rw http.ResponseWriter, r *http.Request) {
 		if authorized(rw, r) {
@@ -490,6 +510,58 @@ func TestThePlanOfTheWorkspace(t *testing.T) {
 	plan, err := s.Plan(ctx)
 	require.NoError(t, err)
 	require.Equal(t, Plan{}, plan)
+}
+
+// The app learns the email of the person who signed it in and keeps it for working offline. A
+// profile without an email of its own has it. Signing in again, or out, forgets it.
+func TestTheEmailOfThePersonWhoSignedIn(t *testing.T) {
+	ctx := t.Context()
+	site, s := signedIn(t)
+	places := &directory.Service{Repo: directory.Storage{DB: s.DB}, Person: s}
+	email := func(siteID string) string {
+		t.Helper()
+		p, err := places.Profile(ctx, siteID)
+		require.NoError(t, err)
+		return p.Email
+	}
+	overview, err := s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Empty(t, overview.Problem, "an older SEOAIO does not say, and that is no problem")
+	require.Empty(t, email("s1"))
+
+	site.answerPerson(`{"email":"lan@doigio.vn"}`)
+	_, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, "lan@doigio.vn", email("s1"))
+	require.NoError(t, places.SaveProfile(ctx, "s2", directory.Profile{Email: "hello@blog.vn"}))
+	require.Equal(t, "hello@blog.vn", email("s2"), "the email of the profile comes first")
+
+	// Only a bare address goes into forms; another answer leaves the last one.
+	for _, odd := range []string{`{"email":"Lan <lan2@doigio.vn>"}`, `{"email":""}`, `{"email":"lan2@doigio.vn\r\nBcc: x@evil.vn"}`, `{}`} {
+		site.answerPerson(odd)
+		overview, err = s.Overview(ctx, "vi")
+		require.NoError(t, err)
+		require.Empty(t, overview.Problem, odd)
+		require.Equal(t, "lan@doigio.vn", email("s1"), odd)
+	}
+
+	site.Close()
+	overview, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, "seoaio.unreachable", overview.Problem)
+	require.Equal(t, "lan@doigio.vn", email("s1"), "as at the last visit")
+
+	again := newWebsite(t)
+	_, err = s.SignIn(ctx, again.URL, true, "vi", again.agree(t, url.Values{"code": {"code-1"}}))
+	require.NoError(t, err)
+	require.Empty(t, email("s1"), "another person may have signed in")
+	again.answerPerson(`{"email":"minh@doigio.vn"}`)
+	_, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, "minh@doigio.vn", email("s1"))
+	_, err = s.SignOut(ctx, "vi")
+	require.NoError(t, err)
+	require.Empty(t, email("s1"))
 }
 
 // Work kept before signing in was required is counted, and moved when the person asks.

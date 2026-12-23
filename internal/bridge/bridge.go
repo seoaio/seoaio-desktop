@@ -29,7 +29,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.5.1"
+const Version = "1.5.2"
 
 // Bound is what the interface can call.
 type Bound struct {
@@ -59,7 +59,7 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts, Profiles: places,
 		Desk: confirm.NewDesk(), Now: time.Now, Device: seoaio.DeviceName,
 	}
-	places.Plans = account // each needs the other
+	places.Plans, places.Person = account, account // each needs the other
 	out := &publish.Service{
 		DB: db, Vault: vault, Remote: publish.Client{}, Desk: confirm.NewDesk(), Places: places, Drafts: account, Posts: posts, Marks: places, Now: time.Now,
 	}

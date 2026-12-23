@@ -35,8 +35,24 @@ test('signing up opens the place with a new account made from the profile', asyn
   expect(mock.data.placeAccounts.filter((a) => a.directoryId === 'dev-community')).toHaveLength(1)
 })
 
-test('without an email in the profile, nothing opens', async () => {
+test('a profile without an email has the email of the person who signed in on SEOAIO', async () => {
   mock.data.profiles = {}
+  await find('dev community')
+  const edit = await screen.findByRole<HTMLButtonElement>('button', { name: 'Sửa hồ sơ' })
+  await waitFor(() => expect(edit.disabled).toBe(false))
+  await user.click(edit)
+  const dialog = within(await screen.findByRole('dialog', { name: /^Hồ sơ của/ }))
+  expect(dialog.getByLabelText<HTMLInputElement>('Email').value).toBe('lan@doigio.example')
+  await user.click(dialog.getByRole('button', { name: 'Hủy' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Đăng ký hộ: DEV Community' }))
+  await screen.findByText(/^Đã mở trong Google Chrome/)
+  expect(mock.data.placeAccounts.at(-1)).toMatchObject({ directoryId: 'dev-community', email: 'lan@doigio.example' })
+})
+
+test('without an email in the profile or from SEOAIO, nothing opens', async () => {
+  mock.data.profiles = {}
+  mock.data.email = ''
   await find('dev community')
   await user.click(await screen.findByRole('button', { name: 'Đăng ký hộ: DEV Community' }))
   await screen.findByText('Hồ sơ website chưa có email. Điền email trong hồ sơ rồi thử lại.')
