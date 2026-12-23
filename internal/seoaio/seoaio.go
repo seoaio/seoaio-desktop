@@ -88,6 +88,17 @@ type KeyInfo struct {
 	WorkspaceID   string
 	WorkspaceName string
 	Credits       int64
+	// Plan is empty when SEOAIO is older than the plan in its answer.
+	Plan Plan
+}
+
+// Plan is the plan whose limits apply to the workspace, as SEOAIO said last. An empty code means
+// that SEOAIO has not said yet; the app then counts it as free.
+type Plan struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// Paid opens what only paid plans have, such as more than one account at the same place.
+	Paid bool `json:"paid"`
 }
 
 // Overview is the workspace as the app shows it.
@@ -98,6 +109,8 @@ type Overview struct {
 	Site *Site `json:"site" ts_type:"Site | null"`
 	// Credits of the workspace, or nil when SEOAIO could not be reached.
 	Credits *int64 `json:"credits" ts_type:"number | null"`
+	// Plan of the workspace; when SEOAIO could not be reached, as it was at the last visit.
+	Plan Plan `json:"plan"`
 	// Problem is the message code of why SEOAIO could not be reached. Sites are then those of
 	// the last visit.
 	Problem string `json:"problem"`
@@ -270,9 +283,11 @@ func (s *Service) SignIn(ctx context.Context, address string, allowLocal bool, l
 		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
 			return err
 		}
+		// The plan of another workspace must not carry over: it is read again with the websites.
 		_, err := tx.ExecContext(ctx, `INSERT INTO seoaio_account (id, server, allow_local, workspace_id, workspace_name, device, signed_in_at, site_id) VALUES (1, ?, ?, ?, ?, ?, ?, '')
 			ON CONFLICT (id) DO UPDATE SET server = excluded.server, allow_local = excluded.allow_local, workspace_id = excluded.workspace_id,
-			workspace_name = excluded.workspace_name, device = excluded.device, signed_in_at = excluded.signed_in_at, site_id = ''`,
+			workspace_name = excluded.workspace_name, device = excluded.device, signed_in_at = excluded.signed_in_at, site_id = '',
+			plan_code = '', plan_name = '', plan_paid = 0`,
 			a.Server, a.AllowLocal, a.WorkspaceID, a.WorkspaceName, a.Device, now.UnixMilli())
 		return err
 	})
@@ -432,7 +447,7 @@ func (s *Service) forget(ctx context.Context) error {
 		return err
 	}
 	err := store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = '', site_id = ''"); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = '', site_id = '', plan_code = '', plan_name = '', plan_paid = 0"); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site")

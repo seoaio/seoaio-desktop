@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"seoaio/desktop/internal/fault"
+	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/store"
 	"seoaio/desktop/internal/website"
 )
@@ -17,12 +18,17 @@ import (
 var Categories = []string{"startup", "software", "ai", "tech", "marketing", "open_source", "local", "b2b", "registry", "reviews", "design", "blog", "general", "classifieds", "industry"}
 
 // Service holds the usecases.
-type Service struct{ Repo Repository }
+type Service struct {
+	Repo Repository
+	// Vault keeps the passwords of the accounts at places.
+	Vault secret.Vault
+	Plans Plans
+}
 
 const maxNote = 2000
 
-// List returns all directories with the marks of one website on SEOAIO. Without a website all
-// marks are "to do".
+// List returns all directories with the marks of one website on SEOAIO and how many accounts it
+// has there. Without a website all marks are "to do".
 func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 	list, err := Builtin()
 	if err != nil {
@@ -32,9 +38,12 @@ func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	marks := map[string]Mark{}
+	marks, accounts := map[string]Mark{}, map[string]int{}
 	if siteID != "" {
 		if marks, err = s.Repo.Marks(ctx, siteID); err != nil {
+			return nil, err
+		}
+		if accounts, err = s.Repo.AccountCounts(ctx, siteID); err != nil {
 			return nil, err
 		}
 	}
@@ -47,7 +56,7 @@ func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 		if !ok {
 			m = Mark{State: ToDo}
 		}
-		out = append(out, Entry{Directory: d, Mark: m})
+		out = append(out, Entry{Directory: d, Mark: m, Accounts: accounts[d.ID]})
 	}
 	return out, nil
 }
@@ -128,8 +137,23 @@ func (s *Service) Save(ctx context.Context, in Input) (Directory, error) {
 	return d, s.Repo.Save(ctx, d)
 }
 
-// Delete removes a directory of the person's own with all its marks.
-func (s *Service) Delete(ctx context.Context, id string) error { return s.Repo.Delete(ctx, id) }
+// Delete removes a directory of the person's own with all its marks and accounts, of every
+// website, and the passwords of the accounts.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	if _, err := s.Repo.Get(ctx, id); err != nil {
+		return err
+	}
+	ids, err := s.Repo.AccountIDs(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, account := range ids {
+		if err := s.Vault.Delete(accountKey(account)); err != nil {
+			return err
+		}
+	}
+	return s.Repo.Delete(ctx, id)
+}
 
 // Mark returns what the person noted about one website in one directory.
 func (s *Service) Mark(ctx context.Context, siteID, directoryID string) (Mark, error) {
@@ -162,14 +186,8 @@ func (s *Service) SaveMark(ctx context.Context, siteID, directoryID string, m Ma
 	if utf8.RuneCountInString(m.Note) > maxNote {
 		return fault.New("directory.note_too_long", maxNote)
 	}
-	list, err := Builtin()
-	if err != nil {
+	if err := s.known(ctx, directoryID); err != nil {
 		return err
-	}
-	if !slices.ContainsFunc(list, func(d Directory) bool { return d.ID == directoryID }) {
-		if _, err := s.Repo.Get(ctx, directoryID); err != nil {
-			return err
-		}
 	}
 	return s.Repo.SaveMark(ctx, siteID, directoryID, m)
 }

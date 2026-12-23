@@ -20,6 +20,24 @@ export namespace bridge {
 
 export namespace directory {
 	
+	export interface Account {
+	    id: string;
+	    directoryId: string;
+	    login: string;
+	    email: string;
+	    note: string;
+	    passwordSet: boolean;
+	    createdAt: string;
+	    updatedAt: string;
+	}
+	export interface AccountInput {
+	    id: string;
+	    directoryId: string;
+	    login: string;
+	    email: string;
+	    note: string;
+	    password: string;
+	}
 	export interface Directory {
 	    id: string;
 	    name: string;
@@ -71,6 +89,7 @@ export namespace directory {
 	    checked: string;
 	    reached: string;
 	    mark: Mark;
+	    accounts: number;
 	}
 	export interface SkippedLine {
 	    line: number;
@@ -373,6 +392,11 @@ export namespace seoaio {
 	
 	
 	
+	export interface Plan {
+	    code: string;
+	    name: string;
+	    paid: boolean;
+	}
 	export interface Site {
 	    id: string;
 	    name: string;
@@ -384,9 +408,11 @@ export namespace seoaio {
 	    sites: Site[];
 	    site?: Site | null;
 	    credits?: number | null;
+	    plan: Plan;
 	    problem: string;
 	    earlier: adopt.Counts;
 	}
+	
 	
 	
 	export interface Review {

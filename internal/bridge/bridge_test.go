@@ -23,6 +23,7 @@ import (
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/link"
 	"seoaio/desktop/internal/post"
+	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/secret/secrettest"
 	"seoaio/desktop/internal/settings"
 	"seoaio/desktop/internal/store/storetest"
@@ -39,6 +40,7 @@ type fakeHost struct {
 	file   string
 	events int
 	quit   int
+	copied string
 }
 
 func (h *fakeHost) Context() context.Context                     { return h.ctx }
@@ -48,6 +50,7 @@ func (h *fakeHost) SaveFile(_, _ string, _ File) (string, error) { return h.file
 func (h *fakeHost) Emit(string, any)                             { h.events++ }
 func (h *fakeHost) OpenFolder(dir string) error                  { h.opened = append(h.opened, dir); return nil }
 func (h *fakeHost) Quit()                                        { h.quit++ }
+func (h *fakeHost) Copy(text secret.Text) error                  { h.copied = text.Reveal(); return nil }
 
 // start opens the app signed in to a workspace, working for the website s1.
 func start(t *testing.T) (Bound, *fakeHost, string) {
@@ -125,8 +128,9 @@ func TestVersionIsTheOneOfTheRelease(t *testing.T) {
 func TestWhatTheInterfaceCanCall(t *testing.T) {
 	want := []string{
 		"App.CheckUpdate", "App.Info", "App.InstallUpdate", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
-		"Directories.Delete", "Directories.Export", "Directories.Import", "Directories.List", "Directories.PickLogo", "Directories.Profile",
-		"Directories.Save", "Directories.SaveMark", "Directories.SaveProfile",
+		"Directories.Accounts", "Directories.CopyPassword", "Directories.Delete", "Directories.DeleteAccount", "Directories.Export", "Directories.Import",
+		"Directories.List", "Directories.NewPassword", "Directories.PickLogo", "Directories.Profile", "Directories.Save", "Directories.SaveAccount",
+		"Directories.SaveMark", "Directories.SaveProfile",
 		"Links.Add", "Links.Check", "Links.CheckAll", "Links.Delete", "Links.List", "Links.StopChecking",
 		"Posts.Delete", "Posts.List", "Posts.MarkPlaced", "Posts.Prepare", "Posts.Review", "Posts.Save", "Posts.Send",
 		"Publish.Accounts", "Publish.Ask", "Publish.Connect", "Publish.Disconnect", "Publish.Kinds", "Publish.Place", "Publish.Publications", "Publish.Review",
@@ -280,10 +284,20 @@ func TestPasswordIsOnlyInTheKeychain(t *testing.T) {
 	h.file = filepath.Join(dir, "export.csv")
 	_, err = b.Directories.Export("")
 	require.NoError(t, err)
+	// The password of an account at a place goes to the keychain, and from there only to the
+	// clipboard.
+	const placePassword = "Gió-đồi-2026!"
+	account, err := b.Directories.SaveAccount(directory.AccountInput{DirectoryID: "dev-community", Login: "doigio", Password: placePassword})
+	require.NoError(t, err)
+	require.True(t, account.PasswordSet)
+	accounts, err := b.Directories.Accounts("dev-community")
+	require.NoError(t, err)
+	require.NoError(t, b.Directories.CopyPassword(account.ID))
+	require.Equal(t, placePassword, h.copied)
 
 	all, err := b.Websites.List()
 	require.NoError(t, err)
-	shown, err := json.Marshal([]any{all, r, w})
+	shown, err := json.Marshal([]any{all, r, w, account, accounts})
 	require.NoError(t, err)
 	seen := map[string][]byte{"log": log.Bytes(), "interface": shown}
 	require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -297,7 +311,55 @@ func TestPasswordIsOnlyInTheKeychain(t *testing.T) {
 	for where, data := range seen {
 		require.NotContains(t, string(data), wptest.Password, where)
 		require.NotContains(t, string(data), "ZWRpdG9y", where) // "editor:…" as it is sent
+		require.NotContains(t, string(data), placePassword, where)
 	}
+}
+
+// Accounts at places belong to the website the app works for. A free plan keeps one at each
+// place, a paid plan more.
+func TestAccountsAtPlaces(t *testing.T) {
+	b, h, _, db := open(t, true)
+	first, err := b.Directories.SaveAccount(directory.AccountInput{DirectoryID: "dev-community", Login: "doigio", Email: "lan@doigio.vn"})
+	require.NoError(t, err)
+	require.False(t, first.PasswordSet)
+	require.Equal(t, "directory.no_password", fault.CodeOf(b.Directories.CopyPassword(first.ID)))
+	_, err = b.Directories.SaveAccount(directory.AccountInput{DirectoryID: "dev-community", Login: "doigio-2"})
+	require.Equal(t, "directory.accounts_need_paid_plan", fault.CodeOf(err))
+
+	_, err = db.ExecContext(t.Context(), "UPDATE seoaio_account SET plan_code = 'growth', plan_name = 'Growth', plan_paid = 1")
+	require.NoError(t, err)
+	second, err := b.Directories.SaveAccount(directory.AccountInput{DirectoryID: "dev-community", Login: "doigio-2", Password: "x7#Kp"})
+	require.NoError(t, err)
+	list, err := b.Directories.List()
+	require.NoError(t, err)
+	for _, e := range list {
+		if e.ID == "dev-community" {
+			require.Equal(t, 2, e.Accounts)
+		}
+	}
+
+	// Another website of the workspace sees none of them.
+	_, err = db.ExecContext(t.Context(), "UPDATE seoaio_account SET site_id = 's2'")
+	require.NoError(t, err)
+	others, err := b.Directories.Accounts("dev-community")
+	require.NoError(t, err)
+	require.Empty(t, others)
+	require.Equal(t, "directory.account_not_found", fault.CodeOf(b.Directories.CopyPassword(second.ID)))
+	require.Equal(t, "directory.account_not_found", fault.CodeOf(b.Directories.DeleteAccount(second.ID)))
+
+	_, err = db.ExecContext(t.Context(), "UPDATE seoaio_account SET site_id = 's1'")
+	require.NoError(t, err)
+	require.NoError(t, b.Directories.CopyPassword(second.ID))
+	require.Equal(t, "x7#Kp", h.copied)
+	require.NoError(t, b.Directories.DeleteAccount(second.ID))
+	mine, err := b.Directories.Accounts("dev-community")
+	require.NoError(t, err)
+	require.Equal(t, []string{first.ID}, []string{mine[0].ID})
+	require.Len(t, mine, 1)
+
+	password, err := b.Directories.NewPassword()
+	require.NoError(t, err)
+	require.Len(t, password, 20)
 }
 
 type memoryLog struct{ bytes.Buffer }

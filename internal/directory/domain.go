@@ -115,10 +115,11 @@ type Profile struct {
 	LogoPath string `json:"logoPath"`
 }
 
-// Entry is a directory with the mark of the chosen website.
+// Entry is a directory with the mark of the chosen website and how many accounts it has there.
 type Entry struct {
 	Directory
-	Mark Mark `json:"mark"`
+	Mark     Mark `json:"mark"`
+	Accounts int  `json:"accounts"`
 }
 
 // Input is what the person fills in for a directory of their own.
@@ -134,8 +135,9 @@ type Input struct {
 	Note     string `json:"note"`
 }
 
-// Repository persists the person's own directories and marks.
+// Repository persists the person's own directories, marks and accounts.
 type Repository interface {
+	Accounts
 	List(ctx context.Context) ([]Directory, error)
 	Get(ctx context.Context, id string) (Directory, error)
 	Save(ctx context.Context, d Directory) error

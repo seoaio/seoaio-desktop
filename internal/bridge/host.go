@@ -18,6 +18,7 @@ import (
 
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/guard"
+	"seoaio/desktop/internal/secret"
 )
 
 // File is a kind of file in a file dialog, for example "CSV" and "*.csv".
@@ -32,6 +33,8 @@ type Host interface {
 	SaveFile(title, name string, kind File) (string, error)
 	Emit(event string, data any)
 	OpenFolder(dir string) error
+	// Copy puts a password on the clipboard.
+	Copy(text secret.Text) error
 	// Quit closes the window and ends the app.
 	Quit()
 }
@@ -84,6 +87,14 @@ func (w *Window) Emit(event string, data any) { runtime.EventsEmit(w.Context(), 
 
 // Quit closes the window and ends the app.
 func (w *Window) Quit() { runtime.Quit(w.Context()) }
+
+// Copy puts a password on the clipboard.
+func (w *Window) Copy(text secret.Text) error {
+	if err := runtime.ClipboardSetText(w.Context(), text.Reveal()); err != nil {
+		return fault.New("app.no_clipboard").WithCause(err)
+	}
+	return nil
+}
 
 // OpenFolder shows a folder in the file manager.
 func (w *Window) OpenFolder(dir string) error {

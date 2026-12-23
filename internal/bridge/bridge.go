@@ -27,7 +27,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.3.0"
+const Version = "1.4.0"
 
 // Bound is what the interface can call.
 type Bound struct {
@@ -52,11 +52,12 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 	links := &link.Service{Repo: link.Storage{DB: db}, Reader: link.Web{}, Sites: sites, Now: time.Now}
 	looks := &settings.Service{DB: db}
 	posts := &post.Service{Repo: post.Storage{DB: db}, Websites: sites, Blog: wordpress.Client{}, Desk: confirm.NewDesk()}
-	places := &directory.Service{Repo: directory.Storage{DB: db}}
+	places := &directory.Service{Repo: directory.Storage{DB: db}, Vault: vault}
 	account := &seoaio.Service{
 		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts,
 		Desk: confirm.NewDesk(), Now: time.Now, Device: seoaio.DeviceName,
 	}
+	places.Plans = account // each needs the other
 	out := &publish.Service{
 		DB: db, Vault: vault, Remote: publish.Client{}, Desk: confirm.NewDesk(), Places: places, Drafts: account, Posts: posts, Marks: places, Now: time.Now,
 	}
@@ -352,6 +353,50 @@ func (d *Directories) Export(title string) (string, error) {
 	}
 	return path, nil
 }
+
+// Accounts lists the accounts of the website the app works for at one place.
+func (d *Directories) Accounts(directoryID string) ([]directory.Account, error) {
+	site, err := siteID(d.host.Context(), d.scope)
+	if err != nil {
+		return nil, err
+	}
+	return d.svc.Accounts(d.host.Context(), site, directoryID)
+}
+
+// SaveAccount adds or changes an account of the website the app works for at a place.
+func (d *Directories) SaveAccount(in directory.AccountInput) (directory.Account, error) {
+	site, err := siteID(d.host.Context(), d.scope)
+	if err != nil {
+		return directory.Account{}, err
+	}
+	return d.svc.SaveAccount(d.host.Context(), site, in)
+}
+
+// DeleteAccount forgets an account and its password.
+func (d *Directories) DeleteAccount(id string) error {
+	site, err := siteID(d.host.Context(), d.scope)
+	if err != nil {
+		return err
+	}
+	return d.svc.DeleteAccount(d.host.Context(), site, id)
+}
+
+// CopyPassword puts the password of an account on the clipboard. It never reaches the
+// interface.
+func (d *Directories) CopyPassword(id string) error {
+	site, err := siteID(d.host.Context(), d.scope)
+	if err != nil {
+		return err
+	}
+	password, err := d.svc.Password(d.host.Context(), site, id)
+	if err != nil {
+		return err
+	}
+	return d.host.Copy(password)
+}
+
+// NewPassword makes a strong password for a new account.
+func (d *Directories) NewPassword() (string, error) { return directory.NewPassword() }
 
 // Links offers the watched links.
 type Links struct {

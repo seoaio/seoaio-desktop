@@ -39,6 +39,8 @@ type website struct {
 	signOuts  int
 	// sites is the answer to the list of websites.
 	sites string
+	// plan is the plan in the answer about the key, empty like an older SEOAIO.
+	plan string
 	// estimates and orders are the bodies of the requests for a post for a place; task answers
 	// the nth question about the task, and asks keeps the questions.
 	estimates []map[string]any
@@ -87,7 +89,13 @@ func newWebsite(t *testing.T) *website {
 	})
 	mux.HandleFunc("GET /api/v1/key", func(rw http.ResponseWriter, r *http.Request) {
 		if authorized(rw, r) {
-			_, _ = io.WriteString(rw, `{"workspaceId":"ws1","workspaceName":"Xưởng Đồi Gió (mới)","name":"SEOAIO Desktop","scopes":["read","write"],"credits":1250}`)
+			w.mu.Lock()
+			plan := w.plan
+			w.mu.Unlock()
+			if plan != "" {
+				plan = `,"plan":` + plan
+			}
+			_, _ = io.WriteString(rw, `{"workspaceId":"ws1","workspaceName":"Xưởng Đồi Gió (mới)","name":"SEOAIO Desktop","scopes":["read","write"],"credits":1250`+plan+`}`)
 		}
 	})
 	mux.HandleFunc("GET /api/v1/workspaces/ws1/sites", func(rw http.ResponseWriter, r *http.Request) {
@@ -438,6 +446,50 @@ func TestOverviewWithoutSEOAIO(t *testing.T) {
 	require.Len(t, overview.Sites, 2)
 	require.Equal(t, "s1", overview.Site.ID)
 	require.True(t, overview.Account.SignedIn)
+}
+
+// The app learns the plan of the workspace with its credits and keeps it for working offline.
+// Signing in again forgets it: the workspace may be another one.
+func TestThePlanOfTheWorkspace(t *testing.T) {
+	ctx := t.Context()
+	site, s := signedIn(t)
+	overview, err := s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, Plan{}, overview.Plan, "an older SEOAIO says nothing: the app counts it as free")
+
+	site.mu.Lock()
+	site.plan = `{"code":"growth","name":"Growth","paidFeatures":true}`
+	site.mu.Unlock()
+	overview, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, Plan{Code: "growth", Name: "Growth", Paid: true}, overview.Plan)
+	paid, err := s.Paid(ctx)
+	require.NoError(t, err)
+	require.True(t, paid)
+
+	site.Close()
+	overview, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, "seoaio.unreachable", overview.Problem)
+	require.Equal(t, Plan{Code: "growth", Name: "Growth", Paid: true}, overview.Plan, "as at the last visit")
+
+	again := newWebsite(t)
+	_, err = s.SignIn(ctx, again.URL, true, "vi", again.agree(t, url.Values{"code": {"code-1"}}))
+	require.NoError(t, err)
+	paid, err = s.Paid(ctx)
+	require.NoError(t, err)
+	require.False(t, paid, "the plan of the workspace before does not carry over")
+	again.mu.Lock()
+	again.plan = `{"code":"free","name":"Free","paidFeatures":false}`
+	again.mu.Unlock()
+	overview, err = s.Overview(ctx, "vi")
+	require.NoError(t, err)
+	require.Equal(t, Plan{Code: "free", Name: "Free"}, overview.Plan)
+	_, err = s.SignOut(ctx, "vi")
+	require.NoError(t, err)
+	plan, err := s.Plan(ctx)
+	require.NoError(t, err)
+	require.Equal(t, Plan{}, plan)
 }
 
 // Work kept before signing in was required is counted, and moved when the person asks.

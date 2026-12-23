@@ -44,12 +44,15 @@ func (s *Service) Overview(ctx context.Context, language string) (Overview, erro
 		if sites, err = s.Sites(ctx); err != nil {
 			return Overview{}, err
 		}
+		if out.Plan, err = s.Plan(ctx); err != nil {
+			return Overview{}, err
+		}
 	default:
-		out.Credits = &info.Credits
+		out.Credits, out.Plan = &info.Credits, info.Plan
 		if info.WorkspaceName != "" {
 			out.Account.WorkspaceName = info.WorkspaceName
 		}
-		if err := s.keep(ctx, out.Account.WorkspaceName, sites); err != nil {
+		if err := s.keep(ctx, out.Account.WorkspaceName, info.Plan, sites); err != nil {
 			return Overview{}, err
 		}
 	}
@@ -61,8 +64,8 @@ func (s *Service) Overview(ctx context.Context, language string) (Overview, erro
 	return out, err
 }
 
-// keep stores the websites as SEOAIO listed them, for working offline.
-func (s *Service) keep(ctx context.Context, workspaceName string, sites []Site) error {
+// keep stores the websites and the plan as SEOAIO listed them, for working offline.
+func (s *Service) keep(ctx context.Context, workspaceName string, plan Plan, sites []Site) error {
 	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
 			return fmt.Errorf("keep websites: %w", err)
@@ -74,7 +77,9 @@ func (s *Service) keep(ctx context.Context, workspaceName string, sites []Site) 
 				return fmt.Errorf("keep websites: %w", err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_name = ? WHERE id = 1", workspaceName); err != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_name = ?, plan_code = ?, plan_name = ?, plan_paid = ? WHERE id = 1",
+			workspaceName, plan.Code, plan.Name, plan.Paid)
+		if err != nil {
 			return fmt.Errorf("keep workspace: %w", err)
 		}
 		return nil
@@ -139,6 +144,27 @@ func (s *Service) ChooseSite(ctx context.Context, siteID string) (Site, error) {
 		return Site{}, fault.New("seoaio.unknown_site")
 	}
 	return sites[i], s.choose(ctx, a.WorkspaceID, siteID)
+}
+
+// Plan is the plan of the workspace as SEOAIO said at the last visit. It reads only this
+// computer.
+func (s *Service) Plan(ctx context.Context) (Plan, error) {
+	var p Plan
+	err := s.DB.QueryRowContext(ctx, "SELECT plan_code, plan_name, plan_paid FROM seoaio_account WHERE id = 1").Scan(&p.Code, &p.Name, &p.Paid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Plan{}, nil
+	}
+	if err != nil {
+		return Plan{}, fmt.Errorf("read plan: %w", err)
+	}
+	return p, nil
+}
+
+// Paid tells whether the workspace was on a paid plan at the last visit to SEOAIO. Reload the
+// overview to ask again.
+func (s *Service) Paid(ctx context.Context) (bool, error) {
+	p, err := s.Plan(ctx)
+	return p.Paid, err
 }
 
 // Sites are the websites of the workspace as SEOAIO listed them last.

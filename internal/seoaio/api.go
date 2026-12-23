@@ -65,7 +65,7 @@ func (Client) Exchange(ctx context.Context, s Server, code, verifier, redirect s
 	return Session{Key: secret.NewText(got.Key), WorkspaceID: got.WorkspaceID, WorkspaceName: got.WorkspaceName, Device: got.Device}, nil
 }
 
-// Key reads the workspace of the key and its credits. It only reads.
+// Key reads the workspace of the key, its credits and its plan. It only reads.
 func (Client) Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, error) {
 	c, err := client(s, false)
 	if err != nil {
@@ -76,6 +76,12 @@ func (Client) Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, erro
 		WorkspaceID   string `json:"workspaceId"`
 		WorkspaceName string `json:"workspaceName"`
 		Credits       *int64 `json:"credits"`
+		// Plan is missing in the answer of an older SEOAIO.
+		Plan *struct {
+			Code         string `json:"code"`
+			Name         string `json:"name"`
+			PaidFeatures bool   `json:"paidFeatures"`
+		} `json:"plan"`
 	}
 	if err := call(ctx, c, s, http.MethodGet, "/key", key, nil, &got); err != nil {
 		return KeyInfo{}, err
@@ -83,7 +89,11 @@ func (Client) Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, erro
 	if got.WorkspaceID == "" || got.Credits == nil {
 		return KeyInfo{}, fault.New("seoaio.bad_answer")
 	}
-	return KeyInfo{WorkspaceID: got.WorkspaceID, WorkspaceName: got.WorkspaceName, Credits: *got.Credits}, nil
+	info := KeyInfo{WorkspaceID: got.WorkspaceID, WorkspaceName: got.WorkspaceName, Credits: *got.Credits}
+	if got.Plan != nil {
+		info.Plan = Plan{Code: got.Plan.Code, Name: got.Plan.Name, Paid: got.Plan.PaidFeatures}
+	}
+	return info, nil
 }
 
 // Sites lists the websites of the workspace. It only reads.

@@ -40,6 +40,10 @@ interface Data extends PublishData {
   sites: seoaio.Site[]
   site: string
   credits: number | null
+  /** The plan of the workspace as SEOAIO says it. */
+  plan: seoaio.Plan
+  /** Accounts at places, with the website they belong to and the password the keychain keeps. */
+  placeAccounts: (directory.Account & { siteId: string; password: string })[]
   profiles: Record<string, directory.Profile>
   earlier: adopt.Counts
   /** Posts SEOAIO wrote for one place. */
@@ -106,6 +110,8 @@ const catalogDefaults: directory.Directory = {
   reached: '',
 }
 
+const freePlan: seoaio.Plan = { code: 'free', name: 'Free', paid: false }
+
 const noProfile: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
 
 export const site = (id: string, part: Partial<website.Website> = {}): website.Website => ({
@@ -134,6 +140,8 @@ const empty = (): Data => ({
   sites: workspaceSites.slice(0, 1),
   site: 's1',
   credits: 0,
+  plan: freePlan,
+  placeAccounts: [],
   profiles: {},
   earlier: nothingEarlier,
   drafts: [],
@@ -147,6 +155,21 @@ const example = (): Data => ({
   sites: workspaceSites,
   site: 's1',
   credits: 1250,
+  plan: freePlan,
+  placeAccounts: [
+    {
+      id: 'pa1',
+      siteId: 's1',
+      directoryId: 'trang-vang',
+      login: 'doigio',
+      email: 'lienhe@doigio.example',
+      note: '',
+      passwordSet: true,
+      password: 'k7#Hm2-pQx9!vRb4@Lzt',
+      createdAt: ago(400),
+      updatedAt: ago(400),
+    },
+  ],
   profiles: {
     s1: {
       short: 'Cà phê rang mộc từ Cầu Đất, giao toàn quốc trong 48 giờ.',
@@ -571,9 +594,53 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         places().map((d) => ({
           ...d,
           mark: data.marks[`${here()}/${d.id}`] ?? { state: 'to_do', day: '', note: '' },
+          accounts: data.placeAccounts.filter((a) => a.siteId === here() && a.directoryId === d.id).length,
         })),
       Save: (d: directory.Input) => put(data.own, { ...catalogDefaults, ...d, kind: d.kind || 'directory', id: d.id || id(), name: d.name || new URL(d.url).host, own: true }),
-      Delete: (key: string) => drop(data.own, key),
+      Delete: (key: string) => {
+        drop(data.own, key)
+        data.placeAccounts = data.placeAccounts.filter((a) => a.directoryId !== key)
+      },
+      Accounts: (directoryId: string): directory.Account[] =>
+        data.placeAccounts.filter((a) => a.siteId === here() && a.directoryId === directoryId).map(({ siteId: _, password: __, ...a }) => a),
+      SaveAccount: (a: directory.AccountInput): directory.Account => {
+        const site = here()
+        const login = a.login.trim()
+        if (!login) fail('directory.needs_login')
+        if (a.email.trim() && !/^[^\s@<>]+@[^\s@<>]+$/.test(a.email.trim())) fail('directory.bad_email')
+        const old = a.id ? (data.placeAccounts.find((x) => x.id === a.id && x.siteId === site) ?? fail('directory.account_not_found')) : undefined
+        const directoryId = old?.directoryId ?? a.directoryId
+        const others = data.placeAccounts.filter((x) => x.siteId === site && x.directoryId === directoryId && x.id !== old?.id)
+        if (others.some((x) => x.login.toLowerCase() === login.toLowerCase())) fail('directory.account_known')
+        if (!old && others.length >= (data.plan.paid ? 50 : 1)) fail(data.plan.paid ? 'directory.too_many_accounts' : 'directory.accounts_need_paid_plan', 50)
+        const saved = {
+          id: old?.id ?? id(),
+          siteId: site,
+          directoryId,
+          login,
+          email: a.email.trim(),
+          note: a.note.trim(),
+          password: a.password || old?.password || '',
+          passwordSet: Boolean(a.password || old?.passwordSet),
+          createdAt: old?.createdAt ?? now(),
+          updatedAt: now(),
+        }
+        if (old) data.placeAccounts[data.placeAccounts.indexOf(old)] = saved
+        else data.placeAccounts.push(saved)
+        const { siteId: _, password: __, ...shown } = saved
+        return shown
+      },
+      DeleteAccount: (key: string) => {
+        const a = data.placeAccounts.find((x) => x.id === key && x.siteId === here()) ?? fail('directory.account_not_found')
+        data.placeAccounts.splice(data.placeAccounts.indexOf(a), 1)
+      },
+      // Go puts the password on the clipboard itself; it never reaches the interface.
+      CopyPassword: (key: string) => {
+        const a = data.placeAccounts.find((x) => x.id === key && x.siteId === here()) ?? fail('directory.account_not_found')
+        if (!a.passwordSet) fail('directory.no_password')
+        mock.copied.push(a.password)
+      },
+      NewPassword: () => `Xy7#mQ${++count}-vRb4@Lzt!pHk9Ta`.slice(0, 20),
       SaveMark: (key: string, mark: directory.Mark) => void (data.marks[`${here()}/${key}`] = mark),
       Profile: () => data.profiles[here()] ?? noProfile,
       SaveProfile: (p: directory.Profile) => {
@@ -603,6 +670,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
           sites: data.sites,
           site: chosen ?? null,
           credits: data.credits,
+          plan: data.plan,
           problem: data.credits === null ? 'seoaio.unreachable' : '',
           earlier: data.earlier,
         }

@@ -6,6 +6,7 @@ import { useSignOut, webPage } from '../settings/SeoaioCard'
 import { useShell } from '../shell'
 import { FaultNotice, shortAddress, useFaultText } from '../ui/basics'
 import { MenuButton, type MenuEntry } from '../ui/menu'
+import { usePlanName } from '../directories/AccountsDialog'
 import { useAccount } from './Account'
 
 /** Where people report a problem with the app. */
@@ -35,6 +36,7 @@ export function AccountMenu({ settings: s, onSettings }: { settings: settings.Se
   const credits = overview.credits
   const online = credits !== null && credits !== undefined
   const name = account.workspaceName || shortAddress(account.server)
+  const plan = usePlanName()
 
   const entries: MenuEntry[] = [
     { label: t('menu.settings'), icon: Gear, end: settingsKey(), onSelect: () => shell.settings('account') },
@@ -94,7 +96,10 @@ export function AccountMenu({ settings: s, onSettings }: { settings: settings.Se
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate font-medium">{name}</span>
           {online ? (
-            <span className="block truncate text-[12px] text-faint">{t('account.credits', credits.toLocaleString(language))}</span>
+            <span className="flex gap-1 text-[12px] text-faint">
+              <span className="truncate">{t('account.credits', credits.toLocaleString(language))}</span>
+              <span className="shrink-0">· {plan}</span>
+            </span>
           ) : (
             <span className="flex items-center gap-1 text-[12px] text-warn-text">
               <WifiOff aria-hidden className="size-3 shrink-0" />

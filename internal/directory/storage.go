@@ -68,7 +68,7 @@ func (s Storage) Save(ctx context.Context, d Directory) error {
 	return nil
 }
 
-// Delete removes a directory and its marks.
+// Delete removes a directory, its marks and its accounts.
 func (s Storage) Delete(ctx context.Context, id string) error {
 	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, "DELETE FROM own_directory WHERE id = ?", id)
@@ -80,6 +80,9 @@ func (s Storage) Delete(ctx context.Context, id string) error {
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM site_mark WHERE directory_id = ?", id); err != nil {
 			return fmt.Errorf("delete marks: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM place_account WHERE directory_id = ?", id); err != nil {
+			return fmt.Errorf("delete accounts: %w", err)
 		}
 		return nil
 	})

@@ -42,7 +42,7 @@ Khi mở và khi bạn bấm **Kiểm tra cập nhật** trong Cài đặt, ứn
 |---|---|
 | Đăng bài | Soạn một nội dung, viết phần mở đầu riêng cho từng website, cảnh báo khi các bài trùng nhau từ 80%. Website WordPress của bạn: tạo bài qua REST API sau khi xác nhận. Nơi khác: mở trang trong trình duyệt và copy tiêu đề, văn bản, HTML, link, tag. |
 | Tìm cuộc trò chuyện | Soạn câu tìm kiếm cho Google, Bing, Reddit, Quora và diễn đàn, mở bằng trình duyệt. Lưu chủ đề kèm trạng thái và bản nháp câu trả lời. Ứng dụng không tự đọc kết quả tìm kiếm. |
-| Directory | 657 nơi đặt link có sẵn, chia theo loại (danh bạ website, ra mắt sản phẩm, blog cộng đồng, cộng đồng, diễn đàn, hỏi đáp), lĩnh vực, quốc gia và phí; mỗi nơi ghi định dạng, giới hạn độ dài và quy định nếu biết. Thêm nơi của riêng bạn, nhập và xuất CSV. Mỗi website có hồ sơ để copy, mỗi nơi có trạng thái, ngày và ghi chú riêng cho từng website. Nút **AI viết bài** nhờ AI của SEOAIO viết lại một bài của bạn cho đúng nơi đó, tính bằng credit. 61 nơi nhận bài qua API có nút **Đăng bài**; lọc theo *Cách đăng* để xem riêng các nơi này. |
+| Directory | 657 nơi đặt link có sẵn, chia theo loại (danh bạ website, ra mắt sản phẩm, blog cộng đồng, cộng đồng, diễn đàn, hỏi đáp), lĩnh vực, quốc gia và phí; mỗi nơi ghi định dạng, giới hạn độ dài và quy định nếu biết. Thêm nơi của riêng bạn, nhập và xuất CSV. Mỗi website có hồ sơ để copy, mỗi nơi có trạng thái, ngày và ghi chú riêng cho từng website. Nút **AI viết bài** nhờ AI của SEOAIO viết lại một bài của bạn cho đúng nơi đó, tính bằng credit. 61 nơi nhận bài qua API có nút **Đăng bài**; lọc theo *Cách đăng* để xem riêng các nơi này. Nút **Tài khoản** lưu tài khoản bạn đã đăng ký ở từng nơi cho từng website, xem [Tài khoản ở nơi đặt link](#tài-khoản-ở-nơi-đặt-link). |
 | Theo dõi link | Kiểm tra link còn không, dofollow hay nofollow. Vắng hai lần liên tiếp mới tính là mất. Trang bị lỗi thì giữ kết quả cũ. Gửi link lên trang Backlink của SEOAIO sau khi xem lại. |
 
 ## Đăng nhập SEOAIO
@@ -68,6 +68,18 @@ Mỗi lần mở và khi bấm **Tải lại**, ứng dụng đọc tên không 
 - Muốn làm việc với không gian khác: đăng xuất rồi đăng nhập lại và chọn không gian đó trong trình duyệt.
 
 Gửi link: trang Theo dõi link có nút **Gửi lên SEOAIO**. Ứng dụng lấy các link của website đang chọn, đọc danh sách website trên SEOAIO, xếp mỗi link vào website nó trỏ về và cho xem trước. Bấm gửi mới thêm vào trang Backlink; link SEOAIO đã có thì bỏ qua.
+
+### Tài khoản ở nơi đặt link
+
+Mỗi nơi trong Directory có nút **Tài khoản**, kèm số tài khoản đã lưu cho website đang chọn. Ứng dụng không tự đăng ký hộ: bạn đăng ký trên trang của nơi đó (thường có CAPTCHA, email xác nhận và điều khoản phải tự đọc), rồi lưu thông tin đăng nhập ở đây để dùng lại.
+
+- Mỗi tài khoản có tên đăng nhập, email đăng ký (lấy sẵn email trong hồ sơ của website), mật khẩu và ghi chú. Nút **Tạo mật khẩu mạnh** tạo 20 ký tự gồm chữ thường, chữ hoa, số và ký hiệu, bỏ các ký tự dễ nhầm như 0, O, 1, l, I.
+- Mật khẩu nằm trong keychain (`place-account:<id>`), không nằm trong `seoaio.db` và không gửi lên SEOAIO. Sau khi lưu, giao diện không đọc lại được mật khẩu: nút **Chép mật khẩu** để phần Go đưa thẳng vào bộ nhớ tạm. Bộ nhớ tạm không tự xoá. Sửa tài khoản mà để trống mật khẩu thì giữ mật khẩu cũ. Có thể không lưu mật khẩu khi bạn đăng nhập nơi đó bằng Google hay GitHub.
+- Tài khoản thuộc về website đang chọn: website khác trong cùng không gian làm việc không thấy. Một tên đăng nhập chỉ lưu một lần ở mỗi nơi cho mỗi website, không phân biệt chữ hoa chữ thường.
+- **Gói Free** lưu được một tài khoản ở mỗi nơi cho mỗi website. **Gói trả phí** lưu được tới 50. Ứng dụng biết gói qua `GET /key` mỗi lần mở và khi bấm Tải lại; ngoại tuyến thì dùng gói của lần đọc trước. Khi đã đủ, hộp tài khoản có nút **Xem các gói** mở trang thanh toán trên web và **Kiểm tra lại** để đọc gói lần nữa sau khi nâng. Hết gói trả phí thì các tài khoản đã lưu vẫn còn, sửa và xoá được, chỉ không thêm được nữa.
+- Xoá tài khoản chỉ xoá trên máy này; tài khoản ở nơi đó vẫn còn. Xoá một nơi của riêng bạn thì xoá luôn tài khoản và mật khẩu của nó ở mọi website.
+
+Tên gói hiện ở nút tài khoản cuối thanh bên và ở Cài đặt › Tài khoản.
 
 ### AI viết bài cho từng nơi
 
@@ -123,7 +135,7 @@ Bản phát hành có thể đặt sẵn địa chỉ SEOAIO khi build: `wails b
 | Windows | `%AppData%\SEOAIO` |
 | Linux | `~/.config/SEOAIO` |
 
-Mật khẩu ứng dụng WordPress, khoá SEOAIO và khoá của các tài khoản đăng bài (`publish:<id>`) nằm trong keychain của hệ điều hành, tên dịch vụ `SEOAIO Desktop`. Trên Linux cần một dịch vụ Secret Service như GNOME Keyring; nếu không có, ứng dụng báo lỗi và không lưu mật khẩu ở chỗ khác.
+Mật khẩu ứng dụng WordPress, khoá SEOAIO, khoá của các tài khoản đăng bài (`publish:<id>`) và mật khẩu của tài khoản ở nơi đặt link (`place-account:<id>`) nằm trong keychain của hệ điều hành, tên dịch vụ `SEOAIO Desktop`. Trên Linux cần một dịch vụ Secret Service như GNOME Keyring; nếu không có, ứng dụng báo lỗi và không lưu mật khẩu ở chỗ khác.
 
 Sao lưu: đóng ứng dụng rồi copy thư mục trên. Mật khẩu không đi theo.
 
@@ -227,6 +239,7 @@ Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, g
 - Bản Windows chưa được ký bằng chứng thư của nhà phát triển, nên Windows cảnh báo khi mở lần đầu. Bản macOS tự build mà không đặt `SEOAIO_SIGN_IDENTITY` chỉ có chữ ký tạm (ad-hoc), và macOS cũng sẽ cảnh báo.
 - Bản Windows và Linux được build trên GitHub Actions nhưng chưa được chạy thử trên máy thật.
 - Ứng dụng chỉ tự cài bản mới khi bạn bấm **Cập nhật ngay**, và chỉ từ bản 1.2.0; bản cũ hơn phải tải bằng tay một lần. Nút này chưa được chạy thử trên Windows và Linux thật. Trên Linux cần nhân 5.3 trở lên để bản mới đợi bản cũ thoát.
+- Giới hạn tài khoản theo gói được kiểm tra trong ứng dụng, vì tài khoản chỉ nằm trên máy và mã nguồn mở: ai tự build lại thì bỏ được. SEOAIO trước bản ngày 23/12/2026 không báo gói; ứng dụng khi đó coi là gói Free.
 - Không dùng được khi chưa từng đăng nhập SEOAIO. Đã đăng nhập mà mất mạng thì vẫn dùng được với danh sách website đã lưu.
 - Link do JavaScript tạo ra sau khi tải trang không được nhìn thấy.
 - Trang trả về 404 hoặc 410 tính là một lần vắng link.

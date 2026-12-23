@@ -1,6 +1,7 @@
 import { ExternalLink, LogOut, RefreshCw, WifiOff } from 'lucide-react'
 import { useState } from 'react'
 import { useAccount } from '../account/Account'
+import { usePlanName } from '../directories/AccountsDialog'
 import { api } from '../api'
 import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
@@ -24,12 +25,18 @@ export function SeoaioCard() {
   const open = useAction(api.app.Open)
   const account = overview.account
   const credits = overview.credits
+  const plan = usePlanName()
   return (
     <>
       <Card title={t('seoaio.heading')} hint={t('seoaio.hint')}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2">
           <dt className="text-soft">{t('seoaio.workspace')}</dt>
           <dd className="font-medium break-words">{account.workspaceName}</dd>
+          <dt className="text-soft">{t('account.plan')}</dt>
+          <dd>
+            {plan}
+            <span className="text-soft"> · {overview.plan.paid ? t('account.plan_paid') : t('account.plan_free')}</span>
+          </dd>
           <dt className="text-soft">{t('seoaio.server')}</dt>
           <dd className="font-mono text-[13px] break-all">{account.server}</dd>
           <dt className="text-soft">{t('seoaio.device')}</dt>

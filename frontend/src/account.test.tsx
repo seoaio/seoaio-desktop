@@ -41,7 +41,7 @@ test('nothing opens before signing in, then the app works for the chosen website
   expect(called('SEOAIO.ChooseSite')[0]?.args).toEqual(['s2'])
   expect((side.getByRole('combobox') as HTMLSelectElement).value).toBe('s2')
   // The workspace and its credits are at the foot of the side bar.
-  expect((await accountButton()).textContent).toBe('XXưởng Đồi Gió1.250 credit')
+  expect((await accountButton()).textContent).toBe('XXưởng Đồi Gió1.250 credit· Free')
 })
 
 test('signing out from the account menu lets go of unsaved text first, then goes back to the sign-in screen', async () => {

@@ -1,4 +1,4 @@
-import { ExternalLink, Pencil, Send, Sparkles, Trash2 } from 'lucide-react'
+import { ExternalLink, KeyRound, Pencil, Send, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, type directory } from '../api'
 import { useAction } from '../hooks'
@@ -6,6 +6,7 @@ import { useI18n, type MessageKey } from '../i18n'
 import { Arrow, Badge, Button, FaultNotice, IconButton, shortAddress } from '../ui/basics'
 import { Ask } from '../ui/dialogs'
 import { PublishDialog } from '../publish/PublishDialog'
+import { AccountsDialog } from './AccountsDialog'
 import { DraftDialog } from './DraftDialog'
 
 export type MarkState = directory.Mark['state']
@@ -38,6 +39,7 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
   const [deleting, setDeleting] = useState(false)
   const [drafting, setDrafting] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [accounts, setAccounts] = useState(false)
   const open = useAction(() => api.app.Open(d.url))
   const mark = useAction(async (part: Partial<directory.Mark>) => {
     await api.directories.SaveMark(d.id, { ...d.mark, note, ...part })
@@ -137,9 +139,13 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           className={`${field} min-w-32 flex-1 border-line`}
         />
+        <Button small icon={KeyRound} aria-label={`${t('accounts.open')}: ${d.name}`} onClick={() => setAccounts(true)}>
+          {d.accounts > 0 ? t('accounts.open_count', d.accounts) : t('accounts.open')}
+        </Button>
       </div>
       <FaultNotice fault={mark.error ?? open.error} />
       {drafting && <DraftDialog place={d} onClose={() => setDrafting(false)} />}
+      {accounts && <AccountsDialog place={d} onClose={() => setAccounts(false)} onChanged={onChanged} />}
       {publishing && (
         <PublishDialog
           place={d}
