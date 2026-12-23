@@ -41,7 +41,13 @@ const (
 	maxTag         = 60
 	maxWish        = 500
 	maxPlaceLength = 100000
+	maxShort       = 500
+	maxLong        = 5000
+	maxCategory    = 120
 )
+
+// FromProfile is the post id of a text written from the profile of the website alone.
+const FromProfile = ""
 
 // DraftState says how far SEOAIO is with a post.
 type DraftState string
@@ -75,16 +81,25 @@ type Material struct {
 	Tags     []string `json:"tags"`
 }
 
-// Order is exactly what goes to SEOAIO to have one post written for one place, and where.
+// About is what the profile of the website says, for a text written without a post.
+type About struct {
+	Short    string `json:"short"`
+	Long     string `json:"long"`
+	Category string `json:"category"`
+}
+
+// Order is exactly what goes to SEOAIO to have one post written for one place, and where:
+// a post of the person, or else what the profile of the website says.
 type Order struct {
-	Server      string   `json:"server"`
-	WorkspaceID string   `json:"workspaceId"`
-	SiteID      string   `json:"siteId"`
-	DirectoryID string   `json:"directoryId"`
-	PostID      string   `json:"postId"`
-	Place       Place    `json:"place"`
-	Post        Material `json:"post"`
-	Instruction string   `json:"instruction"`
+	Server      string    `json:"server"`
+	WorkspaceID string    `json:"workspaceId"`
+	SiteID      string    `json:"siteId"`
+	DirectoryID string    `json:"directoryId"`
+	PostID      string    `json:"postId"`
+	Place       Place     `json:"place"`
+	Post        *Material `json:"post,omitempty"`
+	About       *About    `json:"about,omitempty"`
+	Instruction string    `json:"instruction"`
 }
 
 // Price is what SEOAIO expects a post to cost, and the most it can cost, in credits.
@@ -151,6 +166,11 @@ type Posts interface {
 	Get(ctx context.Context, id string) (post.Post, error)
 }
 
+// Profiles are what the person says about each website, for the places that ask.
+type Profiles interface {
+	Profile(ctx context.Context, siteID string) (directory.Profile, error)
+}
+
 // ReviewDraft builds the order for one post and one place, asks SEOAIO its price and hands out
 // a token for exactly it. SEOAIO reads the post to measure it; nothing is written or charged.
 func (s *Service) ReviewDraft(ctx context.Context, language, directoryID, postID, instruction string) (DraftReview, error) {
@@ -198,9 +218,12 @@ func (s *Service) WriteDraft(ctx context.Context, language, token, directoryID, 
 		return Draft{}, s.signedOut(ctx, err)
 	}
 	d := Draft{
-		SiteID: o.SiteID, DirectoryID: o.DirectoryID, PostID: o.PostID, PostTitle: o.Post.Title, TaskID: job.ID,
+		SiteID: o.SiteID, DirectoryID: o.DirectoryID, PostID: o.PostID, TaskID: job.ID,
 		State: Writing, Format: o.Place.Format, MaxLength: o.Place.MaxLength,
 	}.with(job, s.Now())
+	if o.Post != nil {
+		d.PostTitle = o.Post.Title
+	}
 	if err := s.keepDraft(ctx, d); err != nil {
 		return Draft{}, err
 	}
@@ -355,7 +378,7 @@ func (d Draft) with(j Job, now time.Time) Draft {
 }
 
 // order is what goes to SEOAIO, within its limits. The post must belong to the website the
-// app works for.
+// app works for; without a post, the profile of the website goes.
 func (s *Service) order(ctx context.Context, a Account, server Server, directoryID, postID, instruction string) (Order, error) {
 	site, err := s.Site(ctx)
 	if err != nil {
@@ -364,6 +387,22 @@ func (s *Service) order(ctx context.Context, a Account, server Server, directory
 	place, err := s.Places.Find(ctx, directoryID)
 	if err != nil {
 		return Order{}, err
+	}
+	o := Order{
+		Server: server.URL, WorkspaceID: a.WorkspaceID, SiteID: site.ID, DirectoryID: place.ID, PostID: postID,
+		Place: Place{
+			Name: clip(place.Name, maxPlaceName), URL: place.URL, Kind: string(place.Kind), Format: string(place.Format), Language: place.Language,
+			Rules: clip(place.Rules, maxRules), Topics: few(place.Topics, maxTopics, maxTopic), MaxLength: min(max(place.MaxLength, 0), maxPlaceLength),
+		},
+		Instruction: clip(instruction, maxWish),
+	}
+	if postID == FromProfile {
+		p, err := s.Profiles.Profile(ctx, site.ID)
+		if err != nil {
+			return Order{}, err
+		}
+		o.About = &About{Short: clip(p.Short, maxShort), Long: clip(p.Long, maxLong), Category: clip(p.Category, maxCategory)}
+		return o, nil
 	}
 	p, err := s.Posts.Get(ctx, postID)
 	if err != nil {
@@ -379,17 +418,10 @@ func (s *Service) order(ctx context.Context, a Account, server Server, directory
 	case utf8.RuneCountInString(body) > maxBody:
 		return Order{}, fault.New("draft.too_long", strconv.Itoa(maxBody))
 	}
-	return Order{
-		Server: server.URL, WorkspaceID: a.WorkspaceID, SiteID: site.ID, DirectoryID: place.ID, PostID: p.ID,
-		Place: Place{
-			Name: clip(place.Name, maxPlaceName), URL: place.URL, Kind: string(place.Kind), Format: string(place.Format), Language: place.Language,
-			Rules: clip(place.Rules, maxRules), Topics: few(place.Topics, maxTopics, maxTopic), MaxLength: min(max(place.MaxLength, 0), maxPlaceLength),
-		},
-		Post: Material{
-			Title: clip(p.Title, maxTitle), Body: body, Link: address(p.Link), LinkText: clip(p.LinkText, maxLinkText), Tags: few(p.Tags, maxTags, maxTag),
-		},
-		Instruction: clip(instruction, maxWish),
-	}, nil
+	o.Post = &Material{
+		Title: clip(p.Title, maxTitle), Body: body, Link: address(p.Link), LinkText: clip(p.LinkText, maxLinkText), Tags: few(p.Tags, maxTags, maxTag),
+	}
+	return o, nil
 }
 
 // few keeps the first non-empty words of a list, each clipped.
@@ -412,8 +444,9 @@ func address(raw string) string {
 	return raw
 }
 
-const draftQuery = `SELECT d.site_id, d.directory_id, d.post_id, p.title, d.task_id, d.state, d.title, d.body, d.format,
-	d.characters, d.max_length, d.credits, d.problem, d.updated_at FROM draft d JOIN post p ON p.id = d.post_id`
+// A text written from the profile has no post, and so no post title.
+const draftQuery = `SELECT d.site_id, d.directory_id, d.post_id, COALESCE(p.title, ''), d.task_id, d.state, d.title, d.body, d.format,
+	d.characters, d.max_length, d.credits, d.problem, d.updated_at FROM draft d LEFT JOIN post p ON p.id = d.post_id`
 
 func scanDraft(row interface{ Scan(dest ...any) error }) (Draft, error) {
 	var d Draft

@@ -1,6 +1,7 @@
 package seoaio
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"seoaio/desktop/internal/directory"
 	"seoaio/desktop/internal/fault"
 )
 
@@ -53,7 +55,7 @@ func TestAPostIsWrittenOnlyAfterItsPriceWasShown(t *testing.T) {
 	require.Equal(t, Price{Expected: 617, Hold: 3300}, review.Price)
 	o := review.Order
 	require.Equal(t, Place{Name: "How Kteam", URL: "https://howkteam.vn/", Kind: "qa", Format: "markdown", Language: "vi", Rules: o.Place.Rules, Topics: o.Place.Topics, MaxLength: 3000}, o.Place)
-	require.Equal(t, Material{Title: "Pha V60 tại nhà", Body: "Một công thức dễ nhớ là 15 g cà phê cho 250 g nước.", Link: "https://doigio.vn/v60", LinkText: "hướng dẫn", Tags: []string{"cà phê", "V60"}}, o.Post)
+	require.Equal(t, &Material{Title: "Pha V60 tại nhà", Body: "Một công thức dễ nhớ là 15 g cà phê cho 250 g nước.", Link: "https://doigio.vn/v60", LinkText: "hướng dẫn", Tags: []string{"cà phê", "V60"}}, o.Post)
 	require.Equal(t, "Giọng thân mật", o.Instruction)
 	require.Equal(t, []string{site.URL, "ws1", "s1", "how-kteam", "p1"}, []string{o.Server, o.WorkspaceID, o.SiteID, o.DirectoryID, o.PostID})
 	// SEOAIO reads only the place, the post and the wish.
@@ -222,4 +224,44 @@ func TestThePersonsOwnPostAndEditsStayOnThisComputer(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, Written, m.State)
 	require.Empty(t, m.Problem)
+}
+
+func TestWithoutAPostTheProfileGoes(t *testing.T) {
+	s, site := signedInFor(t)
+	ctx := t.Context()
+	require.NoError(t, s.Places.(interface {
+		SaveProfile(ctx context.Context, siteID string, p directory.Profile) error
+	}).SaveProfile(ctx, "s1", directory.Profile{Short: " Cà phê rang xay. ", Long: "Xưởng rang cà phê ở Đà Lạt.", Category: "Cà phê", Email: "a@doigio.vn", Phone: "0900"}))
+
+	review, err := s.ReviewDraft(ctx, "vi", "trang-vang", FromProfile, "")
+	require.NoError(t, err)
+	o := review.Order
+	require.Nil(t, o.Post)
+	require.Equal(t, &About{Short: "Cà phê rang xay.", Long: "Xưởng rang cà phê ở Đà Lạt.", Category: "Cà phê"}, o.About)
+	// Only what describes the website goes: no email, phone or address.
+	require.Equal(t, []string{"about", "instruction", "place"}, keys(site.estimates[0]))
+	require.Equal(t, map[string]any{"short": "Cà phê rang xay.", "long": "Xưởng rang cà phê ở Đà Lạt.", "category": "Cà phê"}, site.estimates[0]["about"])
+
+	site.answerTask(func(int) string { return succeeded })
+	d, err := s.WriteDraft(ctx, "vi", review.Token, "trang-vang", FromProfile, "")
+	require.NoError(t, err)
+	require.Equal(t, Written, d.State)
+	require.Empty(t, d.PostTitle)
+	kept, err := s.Drafts(ctx, "trang-vang")
+	require.NoError(t, err)
+	require.Len(t, kept, 1, "a text without a post is kept too")
+	require.Equal(t, FromProfile, kept[0].PostID)
+	require.Equal(t, d.Body, kept[0].Body)
+
+	// The text of a post goes with the post; the one from the profile stays.
+	review, err = s.ReviewDraft(ctx, "vi", "trang-vang", "p1", "")
+	require.NoError(t, err)
+	_, err = s.WriteDraft(ctx, "vi", review.Token, "trang-vang", "p1", "")
+	require.NoError(t, err)
+	_, err = s.DB.Exec("DELETE FROM post WHERE id = 'p1'")
+	require.NoError(t, err)
+	kept, err = s.Drafts(ctx, "trang-vang")
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	require.Equal(t, FromProfile, kept[0].PostID)
 }

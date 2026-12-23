@@ -79,11 +79,13 @@ test('directories: search without accents, status with a day, profile to copy', 
   await user.clear(screen.getByLabelText('Tìm directory'))
   await user.type(screen.getByLabelText('Tìm directory'), 'ecvn')
   const state = await screen.findByRole('combobox', { name: /ECVN/ })
-  expect(screen.queryByLabelText(/ECVN/, { selector: 'input[type=date]' })).toBeNull()
+  expect(state.title).toBe('')
   await user.selectOptions(state, 'sent')
-  await screen.findByLabelText(/ECVN/, { selector: 'input[type=date]' })
   await waitFor(() => expect(called('Directories.SaveMark')).toHaveLength(1))
-  expect(called('Directories.SaveMark')[0]?.args[1]).toMatchObject({ state: 'sent', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+  expect(called('Directories.SaveMark')[0]?.args[1]).toEqual({ state: 'sent', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+  // The day shows only when the pointer rests on the status; there is no field for notes.
+  await waitFor(() => expect(screen.getByRole('combobox', { name: /ECVN/ }).title).toMatch(/^Từ ngày /))
+  expect(screen.queryByLabelText(/Ghi chú/)).toBeNull()
   await user.click(screen.getByRole('button', { name: /Copy.*Email/i }))
   expect(mock.copied).toEqual(['lienhe@doigio.example'])
   expect(called('App.Open')).toHaveLength(0)
@@ -96,7 +98,7 @@ test('directories: kinds of places, shown in steps, with their rules and where t
   await waitFor(() => expect(rows()).toBe(50))
   await user.click(screen.getByRole('button', { name: /^Hiện thêm 50/ }))
   await waitFor(() => expect(rows()).toBe(100))
-  expect(screen.getByText(/^577 nơi lấy từ danh sách backlink-launchpad của Wriai/)).toBeTruthy()
+  expect(screen.getByText(/^577 nơi từ danh sách backlink-launchpad của Wriai/)).toBeTruthy()
 
   await user.selectOptions(screen.getByLabelText('Loại'), 'forum')
   await waitFor(() => expect(rows()).toBe(50))
@@ -104,14 +106,14 @@ test('directories: kinds of places, shown in steps, with their rules and where t
   await user.selectOptions(screen.getByLabelText('Loại'), '')
   await user.type(screen.getByLabelText('Tìm directory'), 'brands vietnam')
   await waitFor(() => expect(rows()).toBe(1))
-  const row = within(screen.getByRole('button', { name: /^Mở trang: Brands Vietnam/ }).closest('li')!)
-  expect(row.getByText('Cộng đồng')).toBeTruthy()
-  expect(row.getByText('Chưa kiểm chứng')).toBeTruthy()
-  expect(row.getByText(/^Free community posts for marketers/)).toBeTruthy()
-  // Reached by the automatic check is not the same as opened and looked at.
-  const address = row.getByText('brandsvietnam.com/congdong').getAttribute('title')
-  expect(address).toMatch(/SEOAIO kiểm tra tự động thấy địa chỉ này còn trả lời; chưa ai mở xem/)
-  expect(address).not.toMatch(/Kiểm tra địa chỉ ngày/)
+  const item = screen.getByRole('button', { name: /^Mở trang: Brands Vietnam/ }).closest('li')!
+  const row = within(item)
+  // A logo, a name and one short line; the rules wait under the pointer.
+  expect(item.querySelector('img')?.getAttribute('src')).toMatch(/brands-vietnam-cong-dong\.png/)
+  expect(row.getByText('brandsvietnam.com · Cộng đồng')).toBeTruthy()
+  expect(row.getByLabelText('Chưa kiểm chứng')).toBeTruthy()
+  expect(row.getByTitle(/^Free community posts for marketers/).textContent).toBe('Brands Vietnam (Cộng đồng)')
+  expect(row.getByRole('button', { name: 'Đăng ký hộ: Brands Vietnam (Cộng đồng)' })).toBeTruthy()
 })
 
 test('a password is never filled in again, only replaced', async () => {

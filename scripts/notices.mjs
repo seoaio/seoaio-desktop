@@ -69,7 +69,7 @@ function npmPackages() {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Data of others in the app: the catalog of places in internal/directory/directories.json. */
+/** Data of others in the app: the catalog of places in internal/directory/directories.json and their icons. */
 function dataSets() {
   return [
     {
@@ -77,6 +77,12 @@ function dataSets() {
       version: "downloaded 2026-12-23",
       license: "MIT",
       texts: texts(path.join(root, "internal", "directory", "third_party", "backlink-launchpad")),
+    },
+    {
+      name: "Icons of the places in the catalog",
+      version: "fetched 2026-12-23",
+      license: "",
+      texts: texts(path.join(root, "internal", "directory", "third_party", "logos")),
     },
   ];
 }

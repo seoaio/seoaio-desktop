@@ -90,7 +90,7 @@ func (s Storage) Delete(ctx context.Context, id string) error {
 
 // Marks returns the marks of one website on SEOAIO by directory.
 func (s Storage) Marks(ctx context.Context, siteID string) (map[string]Mark, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT directory_id, state, day, note FROM site_mark WHERE site_id = ?", siteID)
+	rows, err := s.DB.QueryContext(ctx, "SELECT directory_id, state, day FROM site_mark WHERE site_id = ?", siteID)
 	if err != nil {
 		return nil, fmt.Errorf("list marks: %w", err)
 	}
@@ -99,7 +99,7 @@ func (s Storage) Marks(ctx context.Context, siteID string) (map[string]Mark, err
 	for rows.Next() {
 		var id string
 		var m Mark
-		if err := rows.Scan(&id, &m.State, &m.Day, &m.Note); err != nil {
+		if err := rows.Scan(&id, &m.State, &m.Day); err != nil {
 			return nil, fmt.Errorf("list marks: %w", err)
 		}
 		out[id] = m
@@ -110,9 +110,9 @@ func (s Storage) Marks(ctx context.Context, siteID string) (map[string]Mark, err
 // SaveMark stores a mark.
 func (s Storage) SaveMark(ctx context.Context, siteID, directoryID string, m Mark) error {
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO site_mark (site_id, directory_id, state, day, note) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (site_id, directory_id) DO UPDATE SET state = excluded.state, day = excluded.day, note = excluded.note`,
-		siteID, directoryID, m.State, m.Day, m.Note)
+		INSERT INTO site_mark (site_id, directory_id, state, day) VALUES (?, ?, ?, ?)
+		ON CONFLICT (site_id, directory_id) DO UPDATE SET state = excluded.state, day = excluded.day`,
+		siteID, directoryID, m.State, m.Day)
 	if err != nil {
 		return fmt.Errorf("save mark: %w", err)
 	}

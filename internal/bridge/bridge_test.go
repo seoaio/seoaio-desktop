@@ -129,7 +129,7 @@ func TestWhatTheInterfaceCanCall(t *testing.T) {
 	want := []string{
 		"App.CheckUpdate", "App.Info", "App.InstallUpdate", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
 		"Directories.Accounts", "Directories.CopyPassword", "Directories.Delete", "Directories.DeleteAccount", "Directories.Export", "Directories.Import",
-		"Directories.List", "Directories.NewPassword", "Directories.PickLogo", "Directories.Profile", "Directories.Save", "Directories.SaveAccount",
+		"Directories.List", "Directories.NewPassword", "Directories.PickLogo", "Directories.Profile", "Directories.Register", "Directories.Save", "Directories.SaveAccount",
 		"Directories.SaveMark", "Directories.SaveProfile",
 		"Links.Add", "Links.Check", "Links.CheckAll", "Links.Delete", "Links.List", "Links.StopChecking",
 		"Posts.Delete", "Posts.List", "Posts.MarkPlaced", "Posts.Prepare", "Posts.Review", "Posts.Save", "Posts.Send",

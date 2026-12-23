@@ -1,12 +1,13 @@
-import { Check, ExternalLink, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Trash2, UserRound, WandSparkles } from 'lucide-react'
+import { Check, ExternalLink, Eye, EyeOff, KeyRound, LogIn, Pencil, Plus, RefreshCw, Trash2, UserRound, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccount } from '../account/Account'
-import { api, type directory } from '../api'
+import { api, type directory, type register } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
 import { webPage } from '../settings/SeoaioCard'
 import { Button, CopyButton, CopyIcon, Empty, FaultNotice, IconButton, Loading, Notice, TextArea, TextField } from '../ui/basics'
 import { Ask, Dialog } from '../ui/dialogs'
+import { useRegisterWords } from './words'
 
 /** How many accounts a website keeps at one place on a free plan; Go holds the rule. */
 const freeAccounts = 1
@@ -29,6 +30,13 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
   const [editing, setEditing] = useState<directory.Account | 'new'>()
   const [deleting, setDeleting] = useState<directory.Account>()
   const open = useAction(() => api.app.Open(place.url))
+  const words = useRegisterWords()
+  const [opened, setOpened] = useState<register.Result>()
+  // Opens the place in the browser of SEOAIO and fills in its sign-in form with this account.
+  const signIn = useAction(async (accountId: string) => {
+    setOpened(undefined)
+    setOpened(await api.directories.Register(place.id, accountId, words))
+  })
   const accounts = list.data ?? []
   const full = !overview.plan.paid && accounts.length >= freeAccounts
   const changed = async () => {
@@ -66,7 +74,8 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
     >
       <p className="text-soft">{t('accounts.hint', site.name)}</p>
       {full && <PlanNotice />}
-      <FaultNotice fault={open.error} />
+      <FaultNotice fault={open.error ?? signIn.error} />
+      {opened && <Notice tone="good">{t('register.opened', opened.browser, opened.account.login)}</Notice>}
       {list.error ? (
         <FaultNotice fault={list.error} retry={() => void list.reload()} />
       ) : !list.data ? (
@@ -90,6 +99,7 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
                 </p>
               </div>
               {a.passwordSet && <CopyPassword account={a} />}
+              <IconButton label={`${t('register.sign_in')}: ${a.login}`} icon={LogIn} disabled={signIn.busy} onClick={() => void signIn.run(a.id)} />
               <IconButton label={`${t('do.edit')}: ${a.login}`} icon={Pencil} onClick={() => setEditing(a)} />
               <IconButton label={`${t('do.delete')}: ${a.login}`} icon={Trash2} onClick={() => setDeleting(a)} />
             </li>

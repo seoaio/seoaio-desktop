@@ -7,9 +7,12 @@
 // one reviewed post and for connecting an account. Each acts when the person asks. A new place
 // needs a new line below, on purpose.
 //
-// Two places start programs of the system: the window, to show a folder, and the update, which
+// Three places start programs of the system: the window, to show a folder; the update, which
 // has macOS check the signature of a new release and starts the release once it is in place,
-// when the person pressed "Cập nhật ngay".
+// when the person pressed "Cập nhật ngay"; and the browser of SEOAIO, a Chrome or Edge with a
+// profile of its own, when the person asks the app to fill in the form of a place. The app
+// reaches that browser only on this computer, through its DevTools, and never sends a form
+// there: the person does.
 package rules
 
 import (
@@ -90,6 +93,8 @@ func TestWhereTheAppMayAct(t *testing.T) {
 	const updater = "internal/update/system.go"
 	// Only the sign-in to SEOAIO listens, on 127.0.0.1 and for one answer of the browser.
 	const callback = "internal/seoaio/signin.go"
+	// Starts the browser of SEOAIO and talks to its DevTools on 127.0.0.1.
+	const browserStart, devtools = "internal/browser/launch.go", "internal/browser/devtools.go"
 	none := []string{}
 	watch := map[string][]string{
 		"http.MethodPost": {sender, account, places}, "http.MethodPut": none, "http.MethodPatch": none, "http.MethodDelete": {account},
@@ -98,7 +103,8 @@ func TestWhereTheAppMayAct(t *testing.T) {
 		"net.Dial": none, "net.DialTimeout": none, "tls.Dial": none,
 		"net.ListenConfig": {callback}, "http.Server": {callback}, "net.Listen": none, "net.ListenTCP": none, "net.ListenPacket": none,
 		"http.ListenAndServe": none, "http.ListenAndServeTLS": none, "http.Serve": none,
-		"exec.CommandContext": {window, updater}, "exec.Command": none, "os.StartProcess": none,
+		"exec.CommandContext": {window, updater, browserStart}, "exec.Command": none, "os.StartProcess": none,
+		"websocket.Dialer": {devtools}, "websocket.DefaultDialer": none,
 		"time.NewTicker": none, "time.Tick": none, "time.NewTimer": none, "time.After": none, "time.AfterFunc": none, "time.Sleep": none,
 	}
 	used := map[string]bool{}
@@ -185,7 +191,7 @@ func TestOnlySendWrites(t *testing.T) {
 // The parts that only prepare texts or open the browser have no way to the network.
 func TestPartsWithoutNetwork(t *testing.T) {
 	source(t, func(path string, file *ast.File) {
-		for _, part := range []string{"internal/talk/", "internal/directory/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/", "internal/adopt/", "internal/markup/"} {
+		for _, part := range []string{"internal/talk/", "internal/directory/", "internal/register/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/", "internal/adopt/", "internal/markup/"} {
 			if strings.HasPrefix(path, part) {
 				require.NotContains(t, imports(file), "net/http", path)
 				require.NotContains(t, imports(file), "net", path)

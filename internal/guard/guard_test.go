@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -111,4 +112,18 @@ func TestReadLimited(t *testing.T) {
 	got, err := ReadLimited(strings.NewReader("1234"), 4)
 	require.NoError(t, err)
 	require.Equal(t, "1234", string(got))
+}
+
+func TestDialLoopbackStaysOnThisComputer(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = l.Close() }()
+	c, err := DialLoopback(t.Context(), "tcp", l.Addr().String())
+	require.NoError(t, err)
+	require.NoError(t, c.Close())
+
+	_, err = DialLoopback(t.Context(), "tcp", "93.184.215.14:443")
+	require.ErrorIs(t, err, ErrNotLocal)
+	_, err = DialLoopback(t.Context(), "tcp", "192.168.1.10:9222")
+	require.ErrorIs(t, err, ErrNotLocal, "the local network is not this computer")
 }

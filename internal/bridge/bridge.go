@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"seoaio/desktop/internal/adopt"
+	"seoaio/desktop/internal/browser"
 	"seoaio/desktop/internal/confirm"
 	"seoaio/desktop/internal/directory"
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/link"
 	"seoaio/desktop/internal/post"
 	"seoaio/desktop/internal/publish"
+	"seoaio/desktop/internal/register"
 	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/seoaio"
 	"seoaio/desktop/internal/settings"
@@ -27,7 +29,7 @@ import (
 )
 
 // Version of the app.
-const Version = "1.4.0"
+const Version = "1.5.0"
 
 // Bound is what the interface can call.
 type Bound struct {
@@ -54,7 +56,7 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 	posts := &post.Service{Repo: post.Storage{DB: db}, Websites: sites, Blog: wordpress.Client{}, Desk: confirm.NewDesk()}
 	places := &directory.Service{Repo: directory.Storage{DB: db}, Vault: vault}
 	account := &seoaio.Service{
-		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts,
+		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts, Profiles: places,
 		Desk: confirm.NewDesk(), Now: time.Now, Device: seoaio.DeviceName,
 	}
 	places.Plans = account // each needs the other
@@ -62,14 +64,17 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 		DB: db, Vault: vault, Remote: publish.Client{}, Desk: confirm.NewDesk(), Places: places, Drafts: account, Posts: posts, Marks: places, Now: time.Now,
 	}
 	return Bound{
-		App:         &App{settings: looks, host: host, dataDir: dataDir, updates: update.Checker{}, installs: update.Installer{}},
-		Websites:    &Websites{svc: sites, host: host},
-		Posts:       &Posts{svc: posts, host: host, scope: account},
-		Talks:       &Talks{svc: &talk.Service{Repo: talk.Storage{DB: db}}, host: host, scope: account},
-		Directories: &Directories{svc: places, host: host, scope: account},
-		Links:       &Links{svc: links, host: host, scope: account},
-		SEOAIO:      &SEOAIO{svc: account, settings: looks, host: host},
-		Publish:     &Publish{svc: out, host: host},
+		App:      &App{settings: looks, host: host, dataDir: dataDir, updates: update.Checker{}, installs: update.Installer{}},
+		Websites: &Websites{svc: sites, host: host},
+		Posts:    &Posts{svc: posts, host: host, scope: account},
+		Talks:    &Talks{svc: &talk.Service{Repo: talk.Storage{DB: db}}, host: host, scope: account},
+		Directories: &Directories{svc: places, host: host, scope: account, signup: &register.Service{
+			Browser: &browser.Browser{Dir: filepath.Join(dataDir, "Browser")}, Places: places, Accounts: places, Profiles: places, Marks: places, Texts: account,
+			Now: time.Now, Changed: func(id string) { host.Emit("directories:changed", id) },
+		}},
+		Links:   &Links{svc: links, host: host, scope: account},
+		SEOAIO:  &SEOAIO{svc: account, settings: looks, host: host},
+		Publish: &Publish{svc: out, host: host},
 	}
 }
 
@@ -263,9 +268,10 @@ func (t *Talks) Delete(id string) error { return t.svc.Delete(t.host.Context(), 
 
 // Directories offers the list of directories.
 type Directories struct {
-	svc   *directory.Service
-	host  Host
-	scope Scope
+	svc    *directory.Service
+	host   Host
+	scope  Scope
+	signup *register.Service
 }
 
 // List returns all directories with the marks of the website the app works for.
@@ -393,6 +399,18 @@ func (d *Directories) CopyPassword(id string) error {
 		return err
 	}
 	return d.host.Copy(password)
+}
+
+// Register opens a place in the browser of SEOAIO and fills in its form for the website the app
+// works for, with its account there: the one chosen, the first, or a new one with a strong
+// password. Nothing is sent: the person checks the form and sends it in the browser.
+func (d *Directories) Register(directoryID, accountID string, words register.Words) (register.Result, error) {
+	ctx := d.host.Context()
+	site, err := d.scope.Site(ctx)
+	if err != nil {
+		return register.Result{}, err
+	}
+	return d.signup.Open(ctx, ctx, site, directoryID, accountID, words)
 }
 
 // NewPassword makes a strong password for a new account.

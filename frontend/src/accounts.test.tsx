@@ -57,7 +57,7 @@ test('on the Free plan a place keeps one account; a paid plan opens more', async
   expect(again.getByText(/không lưu mật khẩu/)).toBeTruthy()
   expect(again.queryByRole('button', { name: 'Chép mật khẩu: doigio-2' })).toBeNull()
   await user.click(again.getByRole('button', { name: 'Đóng' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tài khoản: Trang Vàng Việt Nam' }).textContent).toBe('Tài khoản (2)'))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tài khoản: Trang Vàng Việt Nam' }).textContent).toBe('2'))
 })
 
 test('a new account starts with the email of the profile and a strong password', async () => {

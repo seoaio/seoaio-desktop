@@ -686,9 +686,6 @@ func (s *Service) mark(ctx context.Context, siteID, directoryID string, pub Publ
 		return err
 	}
 	m.State, m.Day = directory.Sent, pub.SentAt.Local().Format(time.DateOnly)
-	if m.Note == "" {
-		m.Note = pub.URL
-	}
 	return s.Marks.SaveMark(ctx, siteID, directoryID, m)
 }
 

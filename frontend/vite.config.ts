@@ -26,7 +26,12 @@ const contentPolicy: Plugin = {
 export default defineConfig({
   plugins: [react(), tailwindcss(), contentPolicy],
   // Safari of macOS 13 is the oldest web view the app has to run in.
-  build: { target: ['safari16', 'chrome111'], chunkSizeWarningLimit: 700 },
+  build: {
+    target: ['safari16', 'chrome111'],
+    chunkSizeWarningLimit: 700,
+    // The logos of the places stay files, loaded when their row shows, not text inside the script.
+    assetsInlineLimit: (file) => (file.includes('/directories/icons/') ? false : undefined),
+  },
   // The invented data for "npm run mock" includes the real list of directories.
   server: { fs: { allow: ['..'] } },
   test: { environment: 'jsdom', setupFiles: './src/test-setup.ts', css: false },

@@ -172,7 +172,6 @@ func (s *Service) SaveMark(ctx context.Context, siteID, directoryID string, m Ma
 	if siteID == "" {
 		return fault.New("seoaio.no_site")
 	}
-	m.Note = strings.TrimSpace(m.Note)
 	switch m.State {
 	case ToDo, Sent, Approved, Rejected:
 	default:
@@ -182,9 +181,6 @@ func (s *Service) SaveMark(ctx context.Context, siteID, directoryID string, m Ma
 		if _, err := time.Parse(time.DateOnly, m.Day); err != nil {
 			return fault.New("directory.bad_day").WithCause(err)
 		}
-	}
-	if utf8.RuneCountInString(m.Note) > maxNote {
-		return fault.New("directory.note_too_long", maxNote)
 	}
 	if err := s.known(ctx, directoryID); err != nil {
 		return err

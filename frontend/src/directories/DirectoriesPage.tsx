@@ -1,6 +1,6 @@
-import { Download, FolderTree, Plus, Upload } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { api, type directory } from '../api'
+import { Download, FolderTree, Plus, SlidersHorizontal, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { api, onPlacesChanged, type directory } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
 import { PageHead } from '../shell'
@@ -22,6 +22,10 @@ export function DirectoriesPage() {
   const [filter, setFilter] = useState(none)
   const [editing, setEditing] = useState<directory.Entry | 'new'>()
   const [limit, setLimit] = useState(step)
+  const [more, setMore] = useState(false)
+  // The browser of SEOAIO marks a place as sent when the person sends its form there.
+  const { reload } = entries
+  useEffect(() => onPlacesChanged(() => void reload()), [reload])
   const set = (part: Partial<typeof none>) => {
     setFilter((f) => ({ ...f, ...part }))
     setLimit(step)
@@ -32,7 +36,7 @@ export function DirectoriesPage() {
     const text = plain(filter.text)
     return list.filter(
       (d) =>
-        (!text || plain(`${d.name} ${d.url} ${d.note} ${d.mark.note} ${d.rules} ${d.topics.join(' ')}`).includes(text)) &&
+        (!text || plain(`${d.name} ${d.url} ${d.rules} ${d.topics.join(' ')}`).includes(text)) &&
         (!filter.kind || d.kind === filter.kind) &&
         (!filter.category || d.category === filter.category) &&
         (!filter.country || d.country === filter.country) &&
@@ -45,6 +49,7 @@ export function DirectoriesPage() {
     .map((value) => ({ value, label: t(`dirs.category.${value}` as MessageKey) }))
     .sort((a, b) => a.label.localeCompare(b.label, language))
   const fromCatalog = list.filter((d) => d.source === FromCatalog).length
+  const extra = [filter.how, filter.category, filter.country, filter.price].filter(Boolean).length
   const countries = [...new Set(list.map((d) => d.country))].map((value) => ({ value, label: country(value) })).sort((a, b) => a.label.localeCompare(b.label, language))
 
   return (
@@ -54,13 +59,8 @@ export function DirectoriesPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_270px]">
         <div className="order-2 min-w-0 space-y-4 lg:order-1">
           <Card>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField label={t('dirs.search')} type="search" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
-              <Select label={t('publish.how')} value={filter.how} onChange={(e) => set({ how: e.target.value as typeof none.how })}>
-                <option value="">{t('do.all')}</option>
-                <option value="api">{t('publish.how.api', list.filter((d) => byApi.has(d.publisher)).length)}</option>
-                <option value="hand">{t('publish.how.hand', list.filter((d) => !byApi.has(d.publisher)).length)}</option>
-              </Select>
+            <div className="flex flex-wrap items-end gap-3">
+              <TextField label={t('dirs.search')} type="search" className="min-w-48 flex-1" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
               <Select label={t('dirs.kind')} value={filter.kind} onChange={(e) => set({ kind: e.target.value })}>
                 <option value="">{t('do.all')}</option>
                 {kinds.map((k) => (
@@ -69,31 +69,43 @@ export function DirectoriesPage() {
                   </option>
                 ))}
               </Select>
-              <Select label={t('dirs.category')} value={filter.category} onChange={(e) => set({ category: e.target.value })}>
-                <option value="">{t('do.all')}</option>
-                {categories.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </Select>
-              <Select label={t('dirs.country')} value={filter.country} onChange={(e) => set({ country: e.target.value })}>
-                <option value="">{t('do.all')}</option>
-                {countries.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </Select>
-              <Select label={t('dirs.price')} value={filter.price} onChange={(e) => set({ price: e.target.value })}>
-                <option value="">{t('do.all')}</option>
-                {(['free', 'both', 'paid', 'unknown'] as const).map((p) => (
-                  <option key={p} value={p}>
-                    {t(`dirs.price.${p}`)}
-                  </option>
-                ))}
-              </Select>
+              <Button icon={SlidersHorizontal} aria-expanded={more} onClick={() => setMore(!more)}>
+                {extra > 0 ? t('dirs.filters_count', extra) : t('dirs.filters')}
+              </Button>
             </div>
+            {more && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <Select label={t('publish.how')} value={filter.how} onChange={(e) => set({ how: e.target.value as typeof none.how })}>
+                  <option value="">{t('do.all')}</option>
+                  <option value="api">{t('publish.how.api', list.filter((d) => byApi.has(d.publisher)).length)}</option>
+                  <option value="hand">{t('publish.how.hand', list.filter((d) => !byApi.has(d.publisher)).length)}</option>
+                </Select>
+                <Select label={t('dirs.category')} value={filter.category} onChange={(e) => set({ category: e.target.value })}>
+                  <option value="">{t('do.all')}</option>
+                  {categories.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+                <Select label={t('dirs.country')} value={filter.country} onChange={(e) => set({ country: e.target.value })}>
+                  <option value="">{t('do.all')}</option>
+                  {countries.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+                <Select label={t('dirs.price')} value={filter.price} onChange={(e) => set({ price: e.target.value })}>
+                  <option value="">{t('do.all')}</option>
+                  {(['free', 'both', 'paid', 'unknown'] as const).map((p) => (
+                    <option key={p} value={p}>
+                      {t(`dirs.price.${p}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <Segments
                 label={t('dirs.state')}
@@ -177,13 +189,12 @@ function OwnFile({ onImported }: { onImported: () => Promise<void> }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button small icon={Upload} busy={load.busy} onClick={() => void load.run()}>
+        <Button small icon={Upload} busy={load.busy} title={t('dirs.csv_hint')} onClick={() => void load.run()}>
           {t('dirs.import')}
         </Button>
         <Button small icon={Download} busy={store.busy} onClick={() => void store.run()}>
           {t('dirs.export')}
         </Button>
-        <span className="text-[13px] text-faint">{t('dirs.csv_hint')}</span>
       </div>
       <FaultNotice fault={load.error ?? store.error} />
       {saved && <Notice tone="good">{t('dirs.exported', saved)}</Notice>}

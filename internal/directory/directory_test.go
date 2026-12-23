@@ -79,7 +79,7 @@ func TestMarks(t *testing.T) {
 	require.NoError(t, err)
 	id := list[0].ID
 	require.Equal(t, Mark{State: ToDo}, list[0].Mark)
-	m := Mark{State: Sent, Day: "2026-12-21", Note: "đợi duyệt"}
+	m := Mark{State: Sent, Day: "2026-12-21"}
 	require.NoError(t, s.SaveMark(t.Context(), w, id, m))
 	m.State = Approved
 	require.NoError(t, s.SaveMark(t.Context(), w, id, m))

@@ -196,15 +196,16 @@ type Desk interface {
 
 // Service holds the usecases.
 type Service struct {
-	DB      *sql.DB
-	Vault   secret.Vault
-	API     API
-	Links   Links
-	Earlier Earlier
-	Places  Places
-	Posts   Posts
-	Desk    Desk
-	Now     func() time.Time
+	DB       *sql.DB
+	Vault    secret.Vault
+	API      API
+	Links    Links
+	Earlier  Earlier
+	Places   Places
+	Posts    Posts
+	Profiles Profiles
+	Desk     Desk
+	Now      func() time.Time
 	// Device names this computer on SEOAIO.
 	Device func() string
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, type directory } from '../api'
 import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
-import { Button, FaultNotice, Select, TextArea, TextField } from '../ui/basics'
+import { Button, FaultNotice, Select, TextField } from '../ui/basics'
 import { Dialog } from '../ui/dialogs'
 
 export const categories = [
@@ -95,7 +95,6 @@ export function DirectoryDialog({ entry, onClose, onSaved }: { entry: directory.
             ))}
           </Select>
         </div>
-        <TextArea label={t('dirs.note')} optional rows={2} value={form.note} onChange={(e) => set({ note: e.target.value })} />
         <FaultNotice fault={save.error} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>{t('do.cancel')}</Button>

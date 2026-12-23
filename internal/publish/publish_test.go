@@ -367,7 +367,7 @@ func TestEachPlacePostsWhatThePersonReviewed(t *testing.T) {
 			require.Equal(t, Sent, pub.State)
 			require.True(t, strings.HasSuffix(pub.URL, want[spec.Kind]), pub.URL)
 			require.Greater(t, w.places.count(http.MethodPost), posts)
-			require.Equal(t, directory.Mark{State: directory.Sent, Day: "2026-12-23", Note: pub.URL}, w.marks.list["s1/"+spec.Kind])
+			require.Equal(t, directory.Mark{State: directory.Sent, Day: "2026-12-23"}, w.marks.list["s1/"+spec.Kind])
 
 			// The token was good for one post.
 			_, err = w.svc.Send(ctx, review.Token, spec.Kind, "p1", targets[spec.Kind])
@@ -502,7 +502,7 @@ func TestNothingLeavesWithoutTheReviewOfExactlyIt(t *testing.T) {
 	require.NoError(t, err)
 	sent, err := w.svc.Send(ctx, review.Token, "devto", "p1", "")
 	require.NoError(t, err)
-	w.marks.list["s1/devto"] = directory.Mark{State: directory.Approved, Day: "2026-12-20", Note: "đã duyệt"}
+	w.marks.list["s1/devto"] = directory.Mark{State: directory.Approved, Day: "2026-12-20"}
 	w.places.failNext("/devto/api/articles", http.StatusUnprocessableEntity)
 	review, err = w.svc.Review(ctx, "devto", "p1", "")
 	require.NoError(t, err)

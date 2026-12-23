@@ -74,10 +74,10 @@ test('a post goes to a place only as the person reviewed it, with a key that sta
   expect(mock.copied).toContain(url)
   expect(within(await dialog.findByRole('region', { name: 'Đã đăng ở đây' })).getByText('Đã đăng')).toBeTruthy()
 
-  // The place is marked as sent, with the address of the post.
+  // The place is marked as sent, from today.
   await user.click(dialog.getAllByRole('button', { name: 'Đóng' }).at(-1)!)
   await waitFor(() => expect((screen.getByLabelText('Trạng thái của DEV Community') as HTMLSelectElement).value).toBe('sent'))
-  expect((screen.getByLabelText('Ghi chú cho DEV Community') as HTMLInputElement).value).toBe(url)
+  expect(screen.getByLabelText('Trạng thái của DEV Community').title).toMatch(/^Từ ngày /)
 
   // Posting the same text again is said before it happens.
   await user.click(screen.getByRole('button', { name: 'Đăng bài: DEV Community' }))
@@ -140,6 +140,9 @@ test('only places with an API offer to post, and accounts can be disconnected in
   mock.data.accounts = [{ id: 'a1', kind: 'devto', host: 'dev.to', name: 'doigio', targets: [], createdAt: '2026-12-20T08:00:00Z' }]
   render(<App />)
   await go(/Directory/)
+  // The rarer filters wait behind one button.
+  expect(screen.queryByLabelText('Cách đăng')).toBeNull()
+  await user.click(await screen.findByRole('button', { name: 'Bộ lọc' }))
   const how = (await screen.findByLabelText('Cách đăng')) as HTMLSelectElement
   const api = [...how.options].find((o) => o.value === 'api')!
   expect(api.text).toMatch(/^Đăng qua API \(\d+\)$/)
@@ -148,6 +151,7 @@ test('only places with an API offer to post, and accounts can be disconnected in
   expect(screen.queryByRole('button', { name: 'Đăng bài: How Kteam' })).toBeNull()
   await user.selectOptions(how, 'api')
   await screen.findByText('Không có directory nào khớp bộ lọc.')
+  expect(screen.getByRole('button', { name: 'Bộ lọc (1)' })).toBeTruthy()
 
   const settings = await openSettings(user, 'Tài khoản đăng bài')
   const card = within(settings.getByRole('region', { name: 'Tài khoản đăng bài' }))

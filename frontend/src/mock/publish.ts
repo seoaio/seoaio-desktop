@@ -226,7 +226,7 @@ export function publishing({ data, fail, here, id, now, places, wait, delay }: C
       }
       data.publications = [pub, ...data.publications.filter((x) => x !== publication(directoryId, postId))]
       const mark = data.marks[`${here()}/${directoryId}`]
-      if (!mark || mark.state === 'to_do') data.marks[`${here()}/${directoryId}`] = { state: 'sent', day: now().slice(0, 10), note: url }
+      if (!mark || mark.state === 'to_do') data.marks[`${here()}/${directoryId}`] = { state: 'sent', day: now().slice(0, 10) }
       return pub
     },
     Publications: (directoryId: string) => data.publications.filter((x) => x.siteId === here() && x.directoryId === directoryId),

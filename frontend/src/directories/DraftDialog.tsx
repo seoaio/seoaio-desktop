@@ -1,52 +1,65 @@
-import { Coins, ExternalLink, LogIn, RotateCw, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { ExternalLink, LogIn, RotateCw, Sparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { isSignedOut, useAccount } from '../account/Account'
 import { api, type directory, type seoaio } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
-import { Button, CopyButton, FaultNotice, Loading, Notice, Select, TextArea } from '../ui/basics'
+import { Button, CopyButton, FaultNotice, Loading, Notice, Segments, Select, TextField } from '../ui/basics'
 import { Dialog } from '../ui/dialogs'
+import { PlaceLogo } from './PlaceLogo'
+
+/** The post id of a text written from the profile of the website, without a post. */
+export const FromProfile = ''
 
 /**
- * The AI of SEOAIO writes one of the person's posts again for one place. The person first sees
- * the price, which costs nothing, then has it written; SEOAIO charges what was written. The
- * token of the price is good for one attempt, for the same post, place and wish.
+ * The AI of SEOAIO writes for one place: about the website, from its profile, or from one of
+ * the person's posts. The price comes first and costs nothing; the person then has it written,
+ * and SEOAIO charges what was written. The token of a price is good for one attempt, for the
+ * same source, place and wish.
  */
 export function DraftDialog({ place, onClose }: { place: directory.Directory; onClose: () => void }) {
   const { t, language, languageName } = useI18n()
   const { overview, reload, lost } = useAccount()
   const posts = useLoad(api.posts.List)
+  const profile = useLoad(api.directories.Profile)
   const drafts = useLoad(() => api.seoaio.Drafts(place.id), place.id)
+  const [from, setFrom] = useState<'profile' | 'post'>('profile')
   const [chosen, setChosen] = useState('')
   const [wish, setWish] = useState('')
-  const [review, setReview] = useState<seoaio.DraftReview>()
   const [latest, setLatest] = useState<seoaio.Draft>()
 
-  const postId = chosen || posts.data?.[0]?.id || ''
-  const shown = latest?.postId === postId ? latest : drafts.data?.find((x) => x.postId === postId)
+  const postId = from === 'profile' ? FromProfile : chosen || posts.data?.[0]?.id || ''
+  const ready = from === 'profile' || postId !== ''
+  const shown = !ready ? undefined : latest?.postId === postId ? latest : drafts.data?.find((x) => x.postId === postId)
   const number = (n: number) => n.toLocaleString(language)
+  // A price holds only for what it was asked for: an answer that comes after a change is old.
+  const asked = `${postId}\n${wish}`
+  const [priced, setPriced] = useState<{ asked: string; review: seoaio.DraftReview }>()
+  const review = priced?.asked === asked ? priced.review : undefined
 
   const finish = async (d: seoaio.Draft) => {
     setLatest(d)
-    setReview(undefined)
+    setPriced(undefined)
     await Promise.all([drafts.reload(), reload()])
   }
   // A token is spent by every attempt, whatever the answer; a new price brings a new one.
   const write = useAction(async (token: string) => {
-    setReview(undefined)
+    setPriced(undefined)
     await finish(await api.seoaio.WriteDraft(token, place.id, postId, wish))
   })
   const wait = useAction(async () => finish(await api.seoaio.WaitDraft(place.id, postId)))
-  const ask = useAction(async () => {
-    setReview(undefined)
-    write.clear()
-    setReview(await api.seoaio.ReviewDraft(place.id, postId, wish))
-  })
+  // The answer of a refused attempt stays in sight while the next price comes.
+  const ask = useAction(async () => setPriced({ asked, review: await api.seoaio.ReviewDraft(place.id, postId, wish) }))
   const busy = write.busy || wait.busy
-  // A price is for one post and one wish.
+
+  // The price follows what would be written; a wish is priced once the person stops typing.
+  useEffect(() => {
+    if (!ready || busy || review || ask.busy || ask.error || shown?.state === 'writing') return
+    const timer = setTimeout(() => void ask.run(), 500)
+    return () => clearTimeout(timer)
+  }, [ready, busy, review, ask, shown?.state])
   const change = (next: () => void) => {
     next()
-    setReview(undefined)
     ask.clear()
     write.clear()
   }
@@ -54,6 +67,7 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
   const gone = [posts.error, drafts.error, ask.error, write.error, wait.error].find(isSignedOut)
   const credits = overview.credits
   const short = review !== undefined && credits !== null && credits !== undefined && credits < review.price.hold
+  const thin = from === 'profile' && profile.data !== undefined && !profile.data.short.trim() && !profile.data.long.trim()
 
   let action = null
   if (gone) {
@@ -68,17 +82,10 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
         {t('draft.wait_again')}
       </Button>
     )
-  } else if (review) {
-    const token = review.token
+  } else if (ready) {
     action = (
-      <Button kind="primary" icon={Sparkles} busy={write.busy} disabled={short} onClick={() => void write.run(token)}>
-        {t('draft.write', number(review.price.hold))}
-      </Button>
-    )
-  } else if (postId && !busy) {
-    action = (
-      <Button kind="primary" icon={Coins} busy={ask.busy} onClick={() => void ask.run()}>
-        {shown?.state === 'done' ? t('draft.again') : t('draft.price_ask')}
+      <Button kind="primary" icon={Sparkles} busy={write.busy || (ask.busy && !review)} disabled={!review || short || busy} onClick={() => review && void write.run(review.token)}>
+        {review ? t(shown?.state === 'done' ? 'draft.again_for' : 'draft.write', number(review.price.hold)) : t('draft.write_plain')}
       </Button>
     )
   }
@@ -97,56 +104,50 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
         </>
       }
     >
-      <p className="text-soft">{t('draft.intro')}</p>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5">
-        <dt className="text-soft">{t('draft.place')}</dt>
-        <dd>
-          {[
-            place.name,
-            t(`dirs.kind.${place.kind}`),
-            languageName(place.language),
-            t(`dirs.format.${place.format}`),
-            ...(place.maxLength > 0 ? [t('dirs.max_length', number(place.maxLength))] : []),
-          ].join(' · ')}
-        </dd>
-      </dl>
-
+      <div className="flex items-center gap-3">
+        <PlaceLogo place={place} />
+        <p className="text-[13px] text-soft">
+          {[languageName(place.language), t(`dirs.format.${place.format}`), ...(place.maxLength > 0 ? [t('dirs.max_length', number(place.maxLength))] : [])].join(' · ')}
+        </p>
+      </div>
       <FaultNotice fault={posts.error ?? drafts.error} retry={() => void Promise.all([posts.reload(), drafts.reload()])} />
-      {!posts.data && !posts.error && <Loading />}
-      {posts.data?.length === 0 && <Notice tone="warn">{t('draft.no_posts')}</Notice>}
-      {posts.data && posts.data.length > 0 && (
-        <>
-          <Select label={t('draft.post')} value={postId} disabled={busy} onChange={(e) => change(() => setChosen(e.target.value))}>
-            {posts.data.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </Select>
-          <TextArea
-            label={t('draft.wish')}
-            optional
-            hint={t('draft.wish_hint')}
-            rows={2}
-            maxLength={500}
-            value={wish}
-            disabled={busy}
-            onChange={(e) => change(() => setWish(e.target.value))}
-          />
-        </>
+      <Segments
+        label={t('draft.from')}
+        value={from}
+        onChange={(v) => change(() => setFrom(v))}
+        options={[
+          { value: 'profile' as const, label: t('draft.from_profile') },
+          { value: 'post' as const, label: t('draft.from_post'), ...(posts.data ? { count: posts.data.length } : {}) },
+        ]}
+      />
+      {from === 'post' && !posts.data && !posts.error && <Loading />}
+      {from === 'post' && posts.data?.length === 0 && <Notice tone="warn">{t('draft.no_posts')}</Notice>}
+      {from === 'post' && posts.data && posts.data.length > 0 && (
+        <Select label={t('draft.post')} value={postId} disabled={busy} onChange={(e) => change(() => setChosen(e.target.value))}>
+          {posts.data.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.title}
+            </option>
+          ))}
+        </Select>
       )}
-
-      {!review && !shown && postId && !ask.busy && !busy && <p className="text-[13px] text-soft">{t('draft.price_hint')}</p>}
-      {ask.busy && <Loading>{t('draft.price_hint')}</Loading>}
-      <FaultNotice fault={ask.error ?? wait.error} />
+      {thin && <Notice tone="warn">{t('draft.thin_profile')}</Notice>}
+      {ready && (
+        <TextField
+          label={t('draft.wish')}
+          optional
+          placeholder={t('draft.wish_hint')}
+          maxLength={500}
+          value={wish}
+          disabled={busy}
+          onChange={(e) => change(() => setWish(e.target.value))}
+        />
+      )}
+      {ask.error ? <FaultNotice fault={ask.error} retry={() => void ask.run()} /> : <FaultNotice fault={wait.error} />}
       {review && !busy && (
-        <Notice tone={short ? 'warn' : 'plain'}>
-          <p className="font-medium">{t('draft.price', number(review.price.expected), number(review.price.hold))}</p>
-          <p className="text-[13px]">{t('draft.price_rule')}</p>
-          {credits !== null && credits !== undefined && <p className="text-[13px]">{t('draft.balance', number(credits))}</p>}
-          {short && <p className="text-[13px]">{t('draft.short')}</p>}
-          {shown?.state === 'done' && <p className="text-[13px]">{t('draft.replace')}</p>}
-        </Notice>
+        <p className={`text-[13px] ${short ? 'font-medium text-warn-text' : 'text-soft'}`}>
+          {short ? t('draft.short') : t('draft.price', number(review.price.expected), number(review.price.hold))}
+        </p>
       )}
       <FaultNotice fault={write.error} />
       {busy && <Loading>{t('draft.writing')}</Loading>}
@@ -196,6 +197,7 @@ function Written({ draft: d, place }: { draft: seoaio.Draft; place: directory.Di
           {over && ` ${t('draft.over')}`}
         </p>
       </div>
+      <p className="text-[13px] text-soft">{t('draft.used_in_form')}</p>
       <Button small icon={ExternalLink} onClick={() => void open.run()}>
         {t('dirs.open')}
       </Button>

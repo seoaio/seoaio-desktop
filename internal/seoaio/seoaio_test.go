@@ -204,7 +204,7 @@ func newService(t *testing.T, links watched) (*Service, *secrettest.Vault) {
 	vault := &secrettest.Vault{}
 	return &Service{
 		DB: db, Vault: vault, API: Client{}, Links: links, Earlier: adopt.Service{DB: db}, Desk: confirm.NewDesk(), Now: time.Now,
-		Places: &directory.Service{Repo: directory.Storage{DB: db}}, Posts: &post.Service{Repo: post.Storage{DB: db}},
+		Places: &directory.Service{Repo: directory.Storage{DB: db}}, Posts: &post.Service{Repo: post.Storage{DB: db}}, Profiles: &directory.Service{Repo: directory.Storage{DB: db}},
 		Device: func() string { return "Laptop của Lan" },
 	}, vault
 }

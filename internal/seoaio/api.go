@@ -157,18 +157,22 @@ func (Client) AddLinks(ctx context.Context, ticket confirm.Ticket, s Server, key
 	return added, nil
 }
 
-// placementRequest is the body SEOAIO takes for a post for one place.
+// placementRequest is the body SEOAIO takes for a post for one place: a post, or what the
+// profile says about the website.
 type placementRequest struct {
-	Place Place `json:"place"`
-	Post  struct {
-		Title string `json:"title"`
-		Body  string `json:"body"`
-		// Link is left out when the post has none: SEOAIO then links to the website.
-		Link     string   `json:"link,omitempty"`
-		LinkText string   `json:"linkText"`
-		Tags     []string `json:"tags"`
-	} `json:"post"`
-	Instruction string `json:"instruction"`
+	Place       Place        `json:"place"`
+	Post        *placingPost `json:"post,omitempty"`
+	About       *About       `json:"about,omitempty"`
+	Instruction string       `json:"instruction"`
+}
+
+type placingPost struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	// Link is left out when the post has none: SEOAIO then links to the website.
+	Link     string   `json:"link,omitempty"`
+	LinkText string   `json:"linkText"`
+	Tags     []string `json:"tags"`
 }
 
 func (o Order) path() string {
@@ -176,8 +180,10 @@ func (o Order) path() string {
 }
 
 func (o Order) request() placementRequest {
-	r := placementRequest{Place: o.Place, Instruction: o.Instruction}
-	r.Post.Title, r.Post.Body, r.Post.Link, r.Post.LinkText, r.Post.Tags = o.Post.Title, o.Post.Body, o.Post.Link, o.Post.LinkText, o.Post.Tags
+	r := placementRequest{Place: o.Place, About: o.About, Instruction: o.Instruction}
+	if p := o.Post; p != nil {
+		r.Post = &placingPost{Title: p.Title, Body: p.Body, Link: p.Link, LinkText: p.LinkText, Tags: p.Tags}
+	}
 	return r
 }
 

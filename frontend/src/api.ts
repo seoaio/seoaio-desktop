@@ -22,11 +22,14 @@ export const api = {
   websites: Websites,
 }
 
-export type { adopt, bridge, directory, fault, link, post, publish, seoaio, settings, talk, update, website, wordpress } from '../wailsjs/go/models'
+export type { adopt, bridge, directory, fault, link, post, publish, register, seoaio, settings, talk, update, website, wordpress } from '../wailsjs/go/models'
 
 export const copyText = (text: string) => ClipboardSetText(text)
 
 export const onProgress = (listener: (p: { done: number; total: number }) => void): (() => void) => EventsOn('links:progress', listener)
+
+/** Go marks a place as sent when the person sends its form in the browser of SEOAIO. */
+export const onPlacesChanged = (listener: () => void): (() => void) => EventsOn('directories:changed', listener)
 
 export interface Fault {
   code: string

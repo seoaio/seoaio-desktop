@@ -97,11 +97,11 @@ const (
 	Rejected State = "rejected"
 )
 
-// Mark is what the person noted about one website in one directory.
+// Mark is how far the person is with one website in one directory. Earlier versions also kept
+// a note; it stays in the database, unused.
 type Mark struct {
 	State State  `json:"state" ts_type:"'to_do' | 'sent' | 'approved' | 'rejected'"`
 	Day   string `json:"day"` // 2026-12-21, or empty
-	Note  string `json:"note"`
 }
 
 // Profile is what directories ask for, for one website on SEOAIO.

@@ -42,7 +42,7 @@ Khi mở và khi bạn bấm **Kiểm tra cập nhật** trong Cài đặt, ứn
 |---|---|
 | Đăng bài | Soạn một nội dung, viết phần mở đầu riêng cho từng website, cảnh báo khi các bài trùng nhau từ 80%. Website WordPress của bạn: tạo bài qua REST API sau khi xác nhận. Nơi khác: mở trang trong trình duyệt và copy tiêu đề, văn bản, HTML, link, tag. |
 | Tìm cuộc trò chuyện | Soạn câu tìm kiếm cho Google, Bing, Reddit, Quora và diễn đàn, mở bằng trình duyệt. Lưu chủ đề kèm trạng thái và bản nháp câu trả lời. Ứng dụng không tự đọc kết quả tìm kiếm. |
-| Directory | 657 nơi đặt link có sẵn, chia theo loại (danh bạ website, ra mắt sản phẩm, blog cộng đồng, cộng đồng, diễn đàn, hỏi đáp), lĩnh vực, quốc gia và phí; mỗi nơi ghi định dạng, giới hạn độ dài và quy định nếu biết. Thêm nơi của riêng bạn, nhập và xuất CSV. Mỗi website có hồ sơ để copy, mỗi nơi có trạng thái, ngày và ghi chú riêng cho từng website. Nút **AI viết bài** nhờ AI của SEOAIO viết lại một bài của bạn cho đúng nơi đó, tính bằng credit. 61 nơi nhận bài qua API có nút **Đăng bài**; lọc theo *Cách đăng* để xem riêng các nơi này. Nút **Tài khoản** lưu tài khoản bạn đã đăng ký ở từng nơi cho từng website, xem [Tài khoản ở nơi đặt link](#tài-khoản-ở-nơi-đặt-link). |
+| Directory | 657 nơi đặt link có sẵn. Mỗi dòng chỉ có logo, tên, tên miền, loại, trạng thái và các nút; quy định của nơi đó hiện khi rê chuột lên tên, ngày đổi trạng thái hiện khi rê chuột lên trạng thái. Lọc theo loại; lĩnh vực, quốc gia, phí và cách đăng nằm trong nút **Bộ lọc**. Thêm nơi của riêng bạn, nhập và xuất CSV. Mỗi website có hồ sơ để copy và trạng thái riêng ở từng nơi. Nút **Đăng ký hộ** mở trang của nơi đó và điền sẵn form, xem [Đăng ký hộ](#đăng-ký-hộ). Nút **AI viết bài** nhờ AI của SEOAIO viết cho đúng nơi đó, từ hồ sơ website hoặc từ một bài của bạn, tính bằng credit. 61 nơi nhận bài qua API có nút **Đăng bài**. Nút **Tài khoản** giữ các tài khoản ở từng nơi cho từng website, xem [Tài khoản ở nơi đặt link](#tài-khoản-ở-nơi-đặt-link). |
 | Theo dõi link | Kiểm tra link còn không, dofollow hay nofollow. Vắng hai lần liên tiếp mới tính là mất. Trang bị lỗi thì giữ kết quả cũ. Gửi link lên trang Backlink của SEOAIO sau khi xem lại. |
 
 ## Đăng nhập SEOAIO
@@ -71,7 +71,7 @@ Gửi link: trang Theo dõi link có nút **Gửi lên SEOAIO**. Ứng dụng l�
 
 ### Tài khoản ở nơi đặt link
 
-Mỗi nơi trong Directory có nút **Tài khoản**, kèm số tài khoản đã lưu cho website đang chọn. Ứng dụng không tự đăng ký hộ: bạn đăng ký trên trang của nơi đó (thường có CAPTCHA, email xác nhận và điều khoản phải tự đọc), rồi lưu thông tin đăng nhập ở đây để dùng lại.
+Mỗi nơi trong Directory có nút **Tài khoản** (biểu tượng chìa khoá), kèm số tài khoản đã lưu cho website đang chọn. Tài khoản do **Đăng ký hộ** tạo nằm ở đây; tài khoản bạn tự đăng ký thì thêm bằng tay. Mỗi tài khoản có nút **Đăng nhập hộ**, hữu ích khi gói trả phí có nhiều tài khoản ở cùng một nơi.
 
 - Mỗi tài khoản có tên đăng nhập, email đăng ký (lấy sẵn email trong hồ sơ của website), mật khẩu và ghi chú. Nút **Tạo mật khẩu mạnh** tạo 20 ký tự gồm chữ thường, chữ hoa, số và ký hiệu, bỏ các ký tự dễ nhầm như 0, O, 1, l, I.
 - Mật khẩu nằm trong keychain (`place-account:<id>`), không nằm trong `seoaio.db` và không gửi lên SEOAIO. Sau khi lưu, giao diện không đọc lại được mật khẩu: nút **Chép mật khẩu** để phần Go đưa thẳng vào bộ nhớ tạm. Bộ nhớ tạm không tự xoá. Sửa tài khoản mà để trống mật khẩu thì giữ mật khẩu cũ. Có thể không lưu mật khẩu khi bạn đăng nhập nơi đó bằng Google hay GitHub.
@@ -81,15 +81,26 @@ Mỗi nơi trong Directory có nút **Tài khoản**, kèm số tài khoản đ�
 
 Tên gói hiện ở nút tài khoản cuối thanh bên và ở Cài đặt › Tài khoản.
 
+### Đăng ký hộ
+
+Mỗi nơi có nút **Đăng ký hộ**; khi website đã có tài khoản ở nơi đó, nút thành **Đăng nhập hộ**.
+
+1. Chưa có tài khoản thì ứng dụng tạo một: email trong hồ sơ website, tên đăng nhập lấy từ tên website (chữ không dấu và số, 4 tới 20 ký tự) và mật khẩu mạnh 20 ký tự lưu trong keychain. Hồ sơ chưa có email thì không mở gì. Ứng dụng chỉ tạo tài khoản khi nơi đó chưa có tài khoản nào cho website, nên không vượt giới hạn của gói; tài khoản thứ hai trở đi thì thêm bằng tay.
+2. Ứng dụng mở Chrome, Edge, Brave hoặc Chromium (cái nào tìm thấy trước) bằng một hồ sơ riêng trong thư mục dữ liệu (`Browser`), tách khỏi trình duyệt bạn hay dùng; đăng nhập ở các nơi được giữ lại trong hồ sơ này. Ứng dụng điều khiển trình duyệt đó qua DevTools Protocol, chỉ qua cổng trên chính máy này (127.0.0.1).
+3. Trên trang của nơi đó: chưa thấy form thì viền xanh nút đăng ký và tự mở nút đầu tiên trên cùng trang, một lần. Thấy form thì điền các ô còn trống: email, tên đăng nhập, mật khẩu, tên, website, mô tả ngắn, mô tả dài, tiêu đề, điện thoại, địa chỉ, lĩnh vực và ô tải logo (file logo trong hồ sơ). Bài AI đã viết cho nơi đó, nếu có, thay tiêu đề và mô tả. Ô đã điền viền xanh, ô bắt buộc còn trống viền cam, và một ô nhỏ góc dưới trang nói còn phải làm gì.
+4. Bạn xem lại, giải CAPTCHA, tự đánh dấu đồng ý điều khoản và tự bấm gửi. Khi form được gửi, nơi đó chuyển sang *Đã gửi* với ngày hôm nay (nếu đang là *Chưa gửi*).
+
+Ứng dụng **không bao giờ** bấm gửi, giải CAPTCHA, đánh dấu ô đồng ý hay ô chọn, điền ô bị ẩn (thường là bẫy máy) hay sửa ô bạn đã gõ. Script điền chạy trong một vùng riêng của trang (isolated world): script của trang không đọc được thông tin của bạn và không gọi về được ứng dụng. Script chỉ điền trên đúng tên miền của nơi đó; form nhúng từ tên miền khác thì không điền.
+
 ### AI viết bài cho từng nơi
 
-Ở mỗi nơi trong phần Directory có nút **AI viết bài**. Chọn một bài đã soạn cho website đang chọn, ghi thêm mong muốn nếu cần (ví dụ giọng văn), rồi:
+Ở mỗi nơi trong phần Directory có nút **AI viết bài**. Chọn viết từ **Hồ sơ website** (mặc định, không cần có bài: AI viết về website từ tên, lĩnh vực, mô tả ngắn và mô tả dài trong hồ sơ) hoặc từ một **Bài viết** đã soạn cho website đang chọn, ghi thêm mong muốn nếu cần (ví dụ giọng văn), rồi:
 
-1. **Xem chi phí**: ứng dụng gửi nơi đăng (tên, địa chỉ, loại, ngôn ngữ, định dạng, giới hạn độ dài, quy định, chủ đề), bài và mong muốn để SEOAIO tính giá (`POST …/placement-drafts/estimate`). Bước này không viết gì và không trừ credit. Ứng dụng hiện số credit dự kiến, mức tối đa và số dư; số dư không đủ mức tối đa thì không cho viết.
-2. **Viết bằng AI**: chỉ chạy với mã xác nhận của đúng lần xem giá đó (đổi bài, mong muốn hay nơi đăng thì phải xem giá lại). SEOAIO giữ credit tối đa, viết bài theo ngôn ngữ, định dạng, độ dài và quy định của nơi đó, chỉ dùng tối đa một link, rồi chỉ trừ theo số ký tự đã viết.
+1. **Giá hiện ngay**: nửa giây sau khi mở hoặc sau lần sửa cuối, ứng dụng gửi nơi đăng (tên, địa chỉ, loại, ngôn ngữ, định dạng, giới hạn độ dài, quy định, chủ đề), hồ sơ hoặc bài, và mong muốn để SEOAIO tính giá (`POST …/placement-drafts/estimate`). Bước này không viết gì và không trừ credit. Ứng dụng hiện số credit dự kiến và mức tối đa; số dư không đủ mức tối đa thì không cho viết. Viết từ hồ sơ thì độ dài là 1.200 ký tự cho danh bạ website, 1.500 cho ra mắt sản phẩm, hỏi đáp, cộng đồng và diễn đàn, 3.000 cho blog, không quá giới hạn của nơi đó.
+2. **Viết · tối đa N credit**: chỉ chạy với mã xác nhận của đúng lần tính giá đó (đổi nguồn, mong muốn hay nơi đăng thì giá được tính lại). SEOAIO giữ credit tối đa, viết bài theo ngôn ngữ, định dạng, độ dài và quy định của nơi đó, chỉ dùng tối đa một link, rồi chỉ trừ theo số ký tự đã viết.
 3. Ứng dụng chờ kết quả bằng cách hỏi SEOAIO, mỗi lần SEOAIO giữ câu trả lời tối đa 20 giây (`GET /tasks/{id}?wait=20`), tối đa 15 lần. Bài được lưu vào `seoaio.db` ngay khi SEOAIO bắt đầu viết, nên đóng ứng dụng giữa chừng thì mở lại và bấm **Chờ tiếp**. Một bài cho một nơi đang được viết thì không viết thêm lần nữa.
 
-Bài AI viết hiện kèm số ký tự so với giới hạn của nơi đó; bạn copy tiêu đề và nội dung rồi tự dán lên, hoặc đăng bằng nút **Đăng bài** nếu nơi đó có API.
+Bài AI viết hiện kèm số ký tự so với giới hạn của nơi đó; bạn copy tiêu đề và nội dung rồi tự dán lên, để **Đăng ký hộ** điền vào form, hoặc đăng bằng nút **Đăng bài** nếu nơi đó có API.
 
 ### Đăng bài qua API
 
@@ -120,12 +131,12 @@ Bản phát hành có thể đặt sẵn địa chỉ SEOAIO khi build: `wails b
 
 ## Quy tắc không được phá
 
-1. **Không tự gửi gì.** `internal/confirm` phát mã dùng một lần cho đúng nội dung và nơi nhận đã xem, có hạn 15 phút. Chỉ bốn chỗ ghi ra ngoài: `wordpress.Send` cho một bài, `seoaio.Client.AddLinks` cho một lô link đã xem, `seoaio.Client.WriteDraft` cho một bài đã xem giá, và `publish.Client.Send` cho một bài đã xem lại ở một nơi có API; cả bốn chỉ chạy khi có xác nhận đó. `publish.Client.SignIn` chỉ chạy khi người dùng bấm Kết nối. `seoaio.Client.EstimateDraft` gửi bài để SEOAIO tính giá nhưng không ghi gì, và chỉ chạy khi người dùng bấm Xem chi phí. Bài, website, tài khoản, tag hay danh sách link thay đổi thì phải xem lại từ đầu. Ngoài ra chỉ có đăng nhập và đăng xuất SEOAIO, khi người dùng bấm.
-2. **Không có** lịch gửi, nút gửi hàng loạt, giải captcha, tự điền biểu mẫu hay tạo tài khoản. Riêng Telegraph không có cách đăng nào khác ngoài một mã tác giả do API của nó tạo; mã này chỉ được tạo khi người dùng bấm Kết nối.
-3. **Dữ liệu chỉ ở máy người dùng.** Ứng dụng chỉ gọi website WordPress của họ, các trang trong phần Theo dõi link, SEOAIO khi mở ứng dụng, khi người dùng bấm Tải lại, đăng nhập, gửi link, xem chi phí hoặc nhờ AI viết bài, hoặc đăng xuất (chỉ đọc không gian làm việc, website và credit, trừ lúc gửi link và nhờ viết bài), các nơi có API khi người dùng bấm Kết nối, Tải lại danh sách hoặc Đăng, và GitHub để đọc danh sách phiên bản và, khi người dùng bấm Cập nhật ngay, tải bản mới (chỉ đọc, xem [Cập nhật](#cập-nhật)). Không có thống kê sử dụng.
+1. **Không tự gửi gì.** `internal/confirm` phát mã dùng một lần cho đúng nội dung và nơi nhận đã xem, có hạn 15 phút. Chỉ bốn chỗ ghi ra ngoài: `wordpress.Send` cho một bài, `seoaio.Client.AddLinks` cho một lô link đã xem, `seoaio.Client.WriteDraft` cho một bài đã xem giá, và `publish.Client.Send` cho một bài đã xem lại ở một nơi có API; cả bốn chỉ chạy khi có xác nhận đó. `publish.Client.SignIn` chỉ chạy khi người dùng bấm Kết nối. `seoaio.Client.EstimateDraft` gửi hồ sơ hoặc bài để SEOAIO tính giá nhưng không ghi gì, và chỉ chạy khi hộp AI viết bài đang mở. Bài, website, tài khoản, tag hay danh sách link thay đổi thì phải xem lại từ đầu. Ngoài ra chỉ có đăng nhập và đăng xuất SEOAIO, khi người dùng bấm.
+2. **Không có** lịch gửi, nút gửi hàng loạt hay giải captcha, và ứng dụng không bao giờ tự gửi form của nơi khác. **Đăng ký hộ** chỉ điền form trong trình duyệt riêng của SEOAIO, cho một nơi, khi người dùng bấm; người dùng tự đánh dấu đồng ý và tự bấm gửi. Riêng Telegraph không có cách đăng nào khác ngoài một mã tác giả do API của nó tạo; mã này chỉ được tạo khi người dùng bấm Kết nối.
+3. **Dữ liệu chỉ ở máy người dùng.** Ứng dụng chỉ gọi website WordPress của họ, các trang trong phần Theo dõi link, SEOAIO khi mở ứng dụng, khi người dùng bấm Tải lại, đăng nhập, gửi link, mở hộp AI viết bài (để tính giá) hoặc nhờ AI viết bài, hoặc đăng xuất (chỉ đọc không gian làm việc, website và credit, trừ lúc gửi link và nhờ viết bài), các nơi có API khi người dùng bấm Kết nối, Tải lại danh sách hoặc Đăng, trang của một nơi trong trình duyệt riêng khi người dùng bấm Đăng ký hộ hoặc Đăng nhập hộ, và GitHub để đọc danh sách phiên bản và, khi người dùng bấm Cập nhật ngay, tải bản mới (chỉ đọc, xem [Cập nhật](#cập-nhật)). Không có thống kê sử dụng.
 4. **Không gọi địa chỉ nội bộ**, trừ website mà người dùng đã đánh dấu là chạy trên máy hoặc mạng nội bộ.
 
-`internal/rules` đọc mã nguồn để kiểm tra các quy tắc này, ví dụ chỉ `wordpress.go`, `seoaio/api.go` và `publish/send.go` được dùng `POST`, chỉ `seoaio/signin.go` được mở cổng nghe, chỉ `bridge/host.go` (mở thư mục) và `update/system.go` (`codesign`, `spctl` và mở bản mới) được chạy chương trình khác, và không file nào dùng bộ hẹn giờ. `TestWhatTheInterfaceCanCall` liệt kê mọi hàm giao diện gọi được. Nếu một test ở đây hỏng, hãy sửa mã chứ đừng nới test.
+`internal/rules` đọc mã nguồn để kiểm tra các quy tắc này, ví dụ chỉ `wordpress.go`, `seoaio/api.go` và `publish/send.go` được dùng `POST`, chỉ `seoaio/signin.go` được mở cổng nghe, chỉ `bridge/host.go` (mở thư mục), `update/system.go` (`codesign`, `spctl` và mở bản mới) và `browser/launch.go` (mở trình duyệt riêng của SEOAIO) được chạy chương trình khác, chỉ `browser/devtools.go` được mở websocket và chỉ tới chính máy này, và không file nào dùng bộ hẹn giờ. `TestWhatTheInterfaceCanCall` liệt kê mọi hàm giao diện gọi được. Nếu một test ở đây hỏng, hãy sửa mã chứ đừng nới test.
 
 ## Dữ liệu nằm ở đâu
 
@@ -214,6 +225,8 @@ internal/guard       HTTP client duy nhất, chặn địa chỉ nội bộ
 internal/wordpress   REST API của WordPress
 internal/seoaio      đăng nhập SEOAIO qua trình duyệt, không gian làm việc, website, credit, gửi link đã xem và nhờ AI viết bài cho nơi đặt link
 internal/publish     đăng bài đã xem lại qua API của 15 loại nơi; send.go là file duy nhất gửi đi
+internal/browser     tìm và mở trình duyệt riêng của SEOAIO, điều khiển nó qua DevTools Protocol trên máy này
+internal/register    Đăng ký hộ: tài khoản, thông tin điền vào form và fill.js chạy trong trang
 internal/markup      đổi bài giữa Markdown, HTML và chữ thường, không gọi mạng
 internal/adopt       chuyển dữ liệu cũ vào một website, chỉ khi người dùng bấm
 internal/update      hỏi GitHub có bản mới không; khi bạn bấm, tải, kiểm tra chữ ký và thay ứng dụng
@@ -222,7 +235,7 @@ internal/store       SQLite và migration
 internal/secret      keychain
 internal/rules       test đọc mã nguồn để giữ các quy tắc
 frontend/src         React; mọi câu chữ nằm trong messages/vi.json và en.json
-scripts              đóng gói bản phát hành, ký checksum (signsums), ghi giấy phép của thư viện
+scripts              đóng gói bản phát hành, ký checksum (signsums), ghi giấy phép của thư viện, tải logo của các nơi (icons)
 ```
 
 Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, gồm hai phần:
@@ -234,6 +247,8 @@ Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, g
   - 21 mục bị bỏ: tên miền không còn (webtretho.vn, diendantinhoc.vn, startup.vnexpress.net, digitalmarkets.gartner.com, theaffiliatefix.com, forums.v7n.com, allthingsai.com, topapps.ai); hubpages.com chỉ công bố địa chỉ nội bộ; chứng chỉ của người khác hoặc hết hạn từ lâu (Squiber, Linkhay, AI Hunter); trang đã thành trang cờ bạc, bán tên miền hoặc của doanh nghiệp khác (FamousAITools, Diễn đàn Machine Learning cơ bản, AI Tool Hunt, Forum SEO TopX, AI Tools by Neil Patel, W&B Community); Strapi đã đóng diễn đàn; BetaPage và Toolfinder chuyển sang nơi đã có trong danh sách (PitchWall, Tool Finder).
   - 78 mục không có `reached` vì trang chặn máy kiểm tra (Cloudflare, Vercel), quá thời gian, lỗi TLS hoặc lỗi máy chủ; các mục này giữ nguyên.
 
+Logo của các nơi nằm trong `frontend/src/directories/icons/<id>.png`, 64×64 điểm ảnh, tải bằng `go run ./scripts/icons` (thêm `-all` để tải lại tất cả). Script chỉ gửi GET tới địa chỉ công khai, lấy apple-touch-icon, rồi icon lớn nhất trong trang, rồi `/favicon.ico`, bỏ SVG và WebP; logo màu sáng được đặt trên nền tối để nhìn thấy. Ngày 23/12/2026 có 547 nơi có logo; nơi không có thì hiện chữ cái đầu. Logo thuộc về chủ của nó, xem `internal/directory/third_party/logos/NOTICE`.
+
 ## Giới hạn
 
 - Bản Windows chưa được ký bằng chứng thư của nhà phát triển, nên Windows cảnh báo khi mở lần đầu. Bản macOS tự build mà không đặt `SEOAIO_SIGN_IDENTITY` chỉ có chữ ký tạm (ad-hoc), và macOS cũng sẽ cảnh báo.
@@ -244,7 +259,9 @@ Danh sách nơi đặt link nằm trong `internal/directory/directories.json`, g
 - Link do JavaScript tạo ra sau khi tải trang không được nhìn thấy.
 - Trang trả về 404 hoặc 410 tính là một lần vắng link.
 - Bài viết chưa bấm Lưu sẽ mất khi đóng cửa sổ.
-- **AI viết bài** cần SEOAIO có tính năng viết bài cho nơi đặt link (bản từ 23/12/2026); SEOAIO cũ hơn sẽ báo lỗi. AI không kiểm chứng sự thật trong bài gốc, và độ dài có thể vẫn vượt giới hạn của nơi đăng sau lần rút gọn thứ hai; ứng dụng báo khi vượt. Quy định của nhiều nơi lấy từ danh sách gốc và có thể đã cũ.
+- **Đăng ký hộ** nhận ra ô theo tên, nhãn và chữ đứng trước ô, nên form lạ có thể có ô bị bỏ sót hoặc điền chưa đúng chỗ: luôn xem lại trước khi gửi. Cần Chrome, Edge, Brave hoặc Chromium. Mới chạy thử với trang giả trên Chrome không giao diện, chưa thử trên nơi thật.
+- Bản 1.5.0 bỏ ghi chú ở từng nơi; ghi chú cũ vẫn nằm trong `seoaio.db` nhưng không còn hiện. Ghi chú của nơi do bạn thêm vẫn đi theo file CSV.
+- **AI viết bài** cần SEOAIO có tính năng viết bài cho nơi đặt link (bản từ 23/12/2026), và viết từ hồ sơ cần SEOAIO bản từ 23/12/2026 tối trở đi; SEOAIO cũ hơn sẽ báo lỗi. AI không kiểm chứng sự thật trong bài gốc, và độ dài có thể vẫn vượt giới hạn của nơi đăng sau lần rút gọn thứ hai; ứng dụng báo khi vượt. Quy định của nhiều nơi lấy từ danh sách gốc và có thể đã cũ.
 - **Đăng bài** được viết theo tài liệu API của từng nơi (đọc ngày 23/12/2026) và kiểm tra với máy chủ giả; chưa đăng thử lên nơi thật. Nơi nào đổi API thì sẽ báo lỗi, khi đó đăng bằng tay.
 - Diễn đàn Discourse có thể tắt trang cấp quyền, hoặc chỉ cho thành viên đủ cấp tin cậy đăng bài hay đưa bài mới vào hàng chờ duyệt. Hashnode chỉ cho đăng qua API với gói Pro. Bluesky nhận tối đa 300 ký tự. Trang BrewPage tự xoá sau 30 ngày; trang Rentry, Markdrop chỉ sửa được bằng mã sửa bài ứng dụng hiện ra.
 - SEOAIO mới mở xem 80 mục (ngày 21/12/2026). 577 mục từ backlink-launchpad chỉ được kiểm tra tự động (499 mục còn trả lời ngày 23/12/2026), chưa ai mở xem nội dung trang, và 449 mục trong số đó chính danh sách gốc cũng ghi là chưa kiểm chứng; ứng dụng hiện nhãn *Chưa kiểm chứng* cho các mục này. Trang chủ trả lời không có nghĩa là nơi đó còn nhận bài.

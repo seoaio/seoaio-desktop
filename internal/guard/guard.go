@@ -80,6 +80,13 @@ func NewClient(o Options) *http.Client {
 	}
 }
 
+// DialLoopback connects only to this computer itself: the DevTools of the browser that SEOAIO
+// opened. The address is checked after the name was resolved, as for the other clients.
+func DialLoopback(ctx context.Context, network, address string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: control(func(ip netip.Addr) bool { return ip.Unmap().IsLoopback() }, ErrNotLocal)}
+	return d.DialContext(ctx, network, address)
+}
+
 // gate refuses requests that change something and names the app in all others.
 type gate struct {
 	next   http.RoundTripper

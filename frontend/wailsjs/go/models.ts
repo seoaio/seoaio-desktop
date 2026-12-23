@@ -64,7 +64,6 @@ export namespace directory {
 	export interface Mark {
 	    state: 'to_do' | 'sent' | 'approved' | 'rejected';
 	    day: string;
-	    note: string;
 	}
 	export interface Entry {
 	    id: string;
@@ -309,8 +308,30 @@ export namespace publish {
 
 }
 
+export namespace register {
+	
+	export interface Result {
+	    browser: string;
+	    account: directory.Account;
+	    created: boolean;
+	}
+	export interface Words {
+	    filled: string;
+	    missing: string;
+	    check: string;
+	    find: string;
+	    none: string;
+	}
+
+}
+
 export namespace seoaio {
 	
+	export interface About {
+	    short: string;
+	    long: string;
+	    category: string;
+	}
 	export interface Account {
 	    signedIn: boolean;
 	    server: string;
@@ -380,7 +401,8 @@ export namespace seoaio {
 	    directoryId: string;
 	    postId: string;
 	    place: Place;
-	    post: Material;
+	    post?: Material;
+	    about?: About;
 	    instruction: string;
 	}
 	export interface DraftReview {

@@ -1,5 +1,5 @@
 import builtin from '../../../internal/directory/directories.json'
-import type { adopt, directory, fault, link, post, seoaio, settings, talk, update, website } from '../api'
+import type { adopt, directory, fault, link, post, register, seoaio, settings, talk, update, website } from '../api'
 import { publishing, type PublishData } from './publish'
 
 // Stands in for the Go side in a normal browser and in tests. It keeps invented data in
@@ -24,6 +24,8 @@ export interface Mock {
   data: Data
   /** Makes the next call of a function fail, for example "Posts.Send". */
   failNext: (name: string, code: string, ...args: unknown[]) => void
+  /** Sends an event as Go would, for example "directories:changed". */
+  emit: (name: string, payload?: unknown) => void
 }
 
 interface Data extends PublishData {
@@ -351,9 +353,9 @@ const example = (): Data => ({
     },
   ],
   marks: {
-    'w1/trang-vang': { state: 'approved', day: '2026-12-02', note: 'Duyệt sau 3 ngày' },
-    'w1/hotfrog-vn': { state: 'sent', day: '2026-12-18', note: '' },
-    'w1/curlie': { state: 'rejected', day: '2026-11-20', note: 'Sai mục' },
+    's1/trang-vang': { state: 'approved', day: '2026-12-02' },
+    's1/hotfrog-vn': { state: 'sent', day: '2026-12-18' },
+    's1/curlie': { state: 'rejected', day: '2026-11-20' },
   },
 })
 
@@ -390,15 +392,20 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       1,
     )
   const places = () => [...data.own, ...(builtin as Partial<directory.Directory>[]).map((d): directory.Directory => ({ ...catalogDefaults, ...d, own: false }))]
-  /** What SEOAIO would be asked, with the price it would answer: the same sums as on the server. */
+  /**
+   * What SEOAIO would be asked, with the price it would answer: the same sums as on the server.
+   * Without a post, the profile of the website is what the AI writes from.
+   */
   const order = (directoryId: string, postId: string, instruction: string) => {
     const site = here()
     const place = places().find((d) => d.id === directoryId) ?? fail('directory.not_found')
-    const p = find(data.posts, postId, 'post.not_found')
-    if (p.siteId !== site) fail('post.not_found')
-    if (!p.body.trim()) fail('draft.empty_post')
+    const p = postId ? find(data.posts, postId, 'post.not_found') : undefined
+    if (p && p.siteId !== site) fail('post.not_found')
+    if (p && !p.body.trim()) fail('draft.empty_post')
+    const profile = data.profiles[site] ?? noProfile
     const suits = { directory: 1500, launch: 2000, qa: 2500, community: 3000, forum: 3000, blog: 12000 }[place.kind]
-    const size = Math.min(Math.max([...p.body].length, 600), suits, place.maxLength || Infinity)
+    const about = { directory: 1200, launch: 1500, qa: 1500, community: 1500, forum: 1500, blog: 3000 }[place.kind]
+    const size = Math.min(p ? Math.min(Math.max([...p.body].length, 600), suits) : about, place.maxLength || Infinity)
     const limit = (place.maxLength > 0 ? Math.min(place.maxLength, 12000) : Math.floor((size * 3) / 2)) + 300
     const o: seoaio.Order = {
       server: data.account.server,
@@ -416,29 +423,38 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         topics: place.topics,
         maxLength: place.maxLength,
       },
-      post: { title: p.title, body: p.body.trim(), link: p.link, linkText: p.linkText, tags: p.tags },
+      ...(p
+        ? { post: { title: p.title, body: p.body.trim(), link: p.link, linkText: p.linkText, tags: p.tags } }
+        : { about: { short: profile.short, long: profile.long, category: profile.category } }),
       instruction: instruction.trim(),
     }
-    return { o, price: { expected: size + [...p.title].length, hold: limit } }
+    return { o, price: { expected: size + (p ? [...p.title].length : 60), hold: limit } }
   }
   /** An invented answer of the AI, in the language and the format of the place. */
   const written = (o: seoaio.Order) => {
     const vi = o.place.language === 'vi'
-    const paragraphs = vi
-      ? [
-          `Mình chia sẻ lại kinh nghiệm từ bài "${o.post.title}" cho ai đang tìm hiểu.`,
-          'Điều quan trọng nhất là tỉ lệ cà phê và nước, rồi mới đến dụng cụ. Bạn đã thử cách nào rồi?',
-        ]
-      : [`Notes from "${o.post.title}" for anyone looking into it.`, 'The ratio of coffee to water matters more than the gear. What has worked for you?']
-    const link = o.post.link || data.sites.find((x) => x.id === o.siteId)?.url || ''
+    const site = data.sites.find((x) => x.id === o.siteId)
+    const title = o.post?.title ?? (vi ? `${site?.name}: ${o.about?.short}` : `${site?.name}: roasted to order in Da Lat`)
+    const paragraphs = o.post
+      ? vi
+        ? [
+            `Mình chia sẻ lại kinh nghiệm từ bài "${o.post.title}" cho ai đang tìm hiểu.`,
+            'Điều quan trọng nhất là tỉ lệ cà phê và nước, rồi mới đến dụng cụ. Bạn đã thử cách nào rồi?',
+          ]
+        : [`Notes from "${o.post.title}" for anyone looking into it.`, 'The ratio of coffee to water matters more than the gear. What has worked for you?']
+      : vi
+        ? [o.about?.short ?? '', o.about?.long ?? '']
+        : [`${site?.name} is a small roastery in Da Lat that buys its beans from twelve farms.`, 'Every bag says the day it was roasted.']
+    const link = o.post?.link || site?.url || ''
+    const linkText = o.post?.linkText || link
     const body =
       o.place.format === 'html'
-        ? paragraphs.map((x) => `<p>${x}</p>`).join('\n') + `\n<p><a href="${link}">${o.post.linkText || link}</a></p>`
+        ? paragraphs.map((x) => `<p>${x}</p>`).join('\n') + `\n<p><a href="${link}">${linkText}</a></p>`
         : o.place.format === 'markdown'
-          ? `${paragraphs.join('\n\n')}\n\n[${o.post.linkText || link}](${link})`
+          ? `${paragraphs.join('\n\n')}\n\n[${linkText}](${link})`
           : `${paragraphs.join('\n\n')}\n\n${link}`
     const characters = [...(o.place.format === 'html' ? body.replace(/<[^>]+>/g, '') : body)].length
-    return { title: o.post.title, body, characters }
+    return { title, body, characters }
   }
   const compose = (p: post.Post, intro: string) => [intro, p.body, p.link && !p.body.includes(p.link) ? `[${p.linkText || p.link}](<${p.link}>)` : ''].filter(Boolean).join('\n\n')
   const html = (text: string) =>
@@ -593,7 +609,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       List: () =>
         places().map((d) => ({
           ...d,
-          mark: data.marks[`${here()}/${d.id}`] ?? { state: 'to_do', day: '', note: '' },
+          mark: data.marks[`${here()}/${d.id}`] ?? { state: 'to_do', day: '' },
           accounts: data.placeAccounts.filter((a) => a.siteId === here() && a.directoryId === d.id).length,
         })),
       Save: (d: directory.Input) => put(data.own, { ...catalogDefaults, ...d, kind: d.kind || 'directory', id: d.id || id(), name: d.name || new URL(d.url).host, own: true }),
@@ -641,7 +657,41 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         mock.copied.push(a.password)
       },
       NewPassword: () => `Xy7#mQ${++count}-vRb4@Lzt!pHk9Ta`.slice(0, 20),
-      SaveMark: (key: string, mark: directory.Mark) => void (data.marks[`${here()}/${key}`] = mark),
+      SaveMark: (key: string, mark: directory.Mark) => void (data.marks[`${here()}/${key}`] = { state: mark.state, day: mark.day }),
+      // Go opens the place in its own browser and fills in the form there; nothing opens here.
+      Register: (directoryId: string, accountId: string, _: register.Words): register.Result => {
+        const site = here()
+        const place = places().find((d) => d.id === directoryId) ?? fail('directory.not_found')
+        const there = data.placeAccounts.filter((a) => a.siteId === site && a.directoryId === place.id)
+        let account = accountId ? (there.find((a) => a.id === accountId) ?? fail('directory.account_not_found')) : there[0]
+        const created = !account
+        if (!account) {
+          const email = (data.profiles[site] ?? noProfile).email
+          if (!email) fail('register.no_email')
+          const name = (data.sites.find((x) => x.id === site)?.name ?? '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[đĐ]/g, 'd')
+            .replace(/[^a-z0-9]/gi, '')
+            .toLowerCase()
+            .slice(0, 20)
+          account = {
+            id: id(),
+            siteId: site,
+            directoryId: place.id,
+            login: name,
+            email,
+            note: '',
+            passwordSet: true,
+            password: `Xy7#mQ${count}-vRb4@Lzt!pHk9Ta`.slice(0, 20),
+            createdAt: now(),
+            updatedAt: now(),
+          }
+          data.placeAccounts.push(account)
+        }
+        const { siteId: _site, password: _password, ...shown } = account
+        return { browser: 'Google Chrome', account: shown, created }
+      },
       Profile: () => data.profiles[here()] ?? noProfile,
       SaveProfile: (p: directory.Profile) => {
         if (p.short.length > 500) fail('profile.short_too_long', 500)
@@ -725,7 +775,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
           siteId: o.siteId,
           directoryId,
           postId,
-          postTitle: o.post.title,
+          postTitle: o.post?.title ?? '',
           taskId: id(),
           state: 'done',
           ...w,
@@ -742,7 +792,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         data.drafts.find((d) => d.siteId === here() && d.directoryId === directoryId && d.postId === postId) ?? fail('draft.not_found'),
       Drafts: (directoryId: string) =>
         data.drafts
-          .filter((d) => d.siteId === here() && d.directoryId === directoryId && data.posts.some((p) => p.id === d.postId))
+          .filter((d) => d.siteId === here() && d.directoryId === directoryId && (d.postId === '' || data.posts.some((p) => p.id === d.postId)))
           .map((d) => ({ ...d, postTitle: data.posts.find((p) => p.id === d.postId)?.title ?? d.postTitle })),
       EditDraft: (directoryId: string, postId: string, title: string, body: string) => {
         const d = data.drafts.find((x) => x.siteId === here() && x.directoryId === directoryId && x.postId === postId) ?? fail('draft.not_found')
@@ -797,7 +847,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       CheckAll: async () => {
         for (let done = 1; done <= data.links.length; done++) {
           await wait(delay * 3)
-          for (const l of listeners) l({ done, total: data.links.length })
+          for (const l of events.get('links:progress') ?? []) l({ done, total: data.links.length })
         }
         return data.links.length
       },
@@ -806,9 +856,16 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
     },
   }
 
-  const listeners = new Set<(p: unknown) => void>()
+  // The listeners of each event that Go sends.
+  const events = new Map<string, Set<(p: unknown) => void>>()
   const failures = new Map<string, fault.View>()
-  const mock: Mock = { calls: [], copied: [], data, failNext: (name, code, ...args) => void failures.set(name, { code, args }) }
+  const mock: Mock = {
+    calls: [],
+    copied: [],
+    data,
+    failNext: (name, code, ...args) => void failures.set(name, { code, args }),
+    emit: (name, payload) => events.get(name)?.forEach((l) => l(payload)),
+  }
 
   const bridge = Object.fromEntries(
     Object.entries(parts).map(([part, methods]) => [
@@ -838,9 +895,10 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
         mock.copied.push(text)
         return Promise.resolve(true)
       },
-      EventsOnMultiple: (_: string, listener: (p: unknown) => void) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
+      EventsOnMultiple: (name: string, listener: (p: unknown) => void) => {
+        const set = events.get(name) ?? new Set()
+        events.set(name, set.add(listener))
+        return () => set.delete(listener)
       },
     },
   })

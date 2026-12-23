@@ -1,0 +1,11 @@
+The pictures in frontend/src/directories/icons are the icons that the places in the catalog
+publish on their own websites (apple-touch-icon, the largest icon link, or /favicon.ico),
+fetched with `go run ./scripts/icons` and scaled to 64 x 64 pixels. A light icon sits on a
+dark square so that it can be seen.
+
+They are the names and marks of their owners, who keep every right in them. SEOAIO Desktop
+shows each one only next to the name of its own place, so that the person can tell the
+places apart. Nobody gave SEOAIO a license to them and SEOAIO claims none.
+
+An owner who wants their icon out of the app can open an issue at
+https://github.com/seoaio/seoaio-desktop/issues.
