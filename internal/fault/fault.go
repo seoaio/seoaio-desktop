@@ -2,6 +2,7 @@
 package fault
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -59,4 +60,18 @@ func Format(err error) View {
 		return View{Code: f.Code, Args: f.Args}
 	}
 	return View{Code: "app.unexpected", Args: []any{}}
+}
+
+// unexpected is the View of an error that the interface cannot explain, as JSON.
+const unexpected = `{"code":"app.unexpected","args":[]}`
+
+// Wire is the form in which errors cross to the interface: the View, as JSON text. The
+// runtime of Wails hands an error to the interface as new Error(value), which keeps text
+// but turns an object into "[object Object]", so the View has to travel as text.
+func Wire(err error) string {
+	b, e := json.Marshal(Format(err))
+	if e != nil {
+		return unexpected
+	}
+	return string(b)
 }

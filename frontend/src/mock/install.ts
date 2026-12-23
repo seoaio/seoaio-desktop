@@ -10,6 +10,8 @@ const fail = (code: string, ...args: unknown[]): never => {
   throw { code, args } satisfies fault.View
 }
 
+const isView = (e: unknown): e is fault.View => typeof e === 'object' && e !== null && 'code' in e && 'args' in e
+
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const ago = (hours: number) => new Date(Date.UTC(2026, 11, 21, 8) - hours * 3_600_000).toISOString()
 
@@ -879,9 +881,14 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
             await wait(delay)
             const failure = failures.get(name)
             failures.delete(name)
-            if (failure) throw failure
-            // A copy, as if it had come from Go.
-            return structuredClone((await (work as (...a: unknown[]) => unknown)(...args)) ?? null)
+            try {
+              if (failure) throw failure
+              // A copy, as if it had come from Go.
+              return structuredClone((await (work as (...a: unknown[]) => unknown)(...args)) ?? null)
+            } catch (e) {
+              // As the real app hands a fault over: Go writes it as JSON text, Wails puts the text in an Error.
+              throw isView(e) ? new Error(JSON.stringify(e)) : e
+            }
           },
         ]),
       ),

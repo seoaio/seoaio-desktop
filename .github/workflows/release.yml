@@ -73,12 +73,14 @@ jobs:
           path: packages
           merge-multiple: true
       # The package for macOS may be there already: it is added from a Mac, before or after this job.
+      # The release stays a draft, which the app does not see, until its checksums are signed
+      # (deploy/desktop-sign-release.sh): a release the app sees can be installed with Update now.
       - name: Release
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" packages/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --generate-notes \
+            gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --generate-notes --draft \
               --title "SEOAIO Desktop $GITHUB_REF_NAME"
           fi
       # From the release, so the checksums cover every package on it.

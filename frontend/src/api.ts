@@ -36,10 +36,20 @@ export interface Fault {
   args: unknown[]
 }
 
-// Go errors arrive as { code, args }. Everything else is a mistake in the app itself.
+const read = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+// Go sends its errors as the JSON text of { code, args }, and the runtime of Wails hands that
+// text over inside an Error. Everything else is a mistake in the app itself.
 export function toFault(e: unknown): Fault {
-  if (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string') {
-    return { code: e.code, args: 'args' in e && Array.isArray(e.args) ? e.args : [] }
+  const v = e instanceof Error ? read(e.message) : typeof e === 'string' ? read(e) : e
+  if (typeof v === 'object' && v !== null && 'code' in v && typeof v.code === 'string') {
+    return { code: v.code, args: 'args' in v && Array.isArray(v.args) ? v.args : [] }
   }
   return { code: 'app.unexpected', args: [] }
 }

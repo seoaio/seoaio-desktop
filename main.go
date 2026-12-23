@@ -66,7 +66,7 @@ func run() (err error) {
 		OnStartup:        window.Start,
 		OnShutdown:       window.Stop,
 		Bind:             bridge.New(db, dir, secret.Keychain{}, window).All(),
-		ErrorFormatter:   func(err error) any { return fault.Format(err) },
+		ErrorFormatter:   func(err error) any { return fault.Wire(err) },
 		Logger:           bridge.Quiet{Out: logger.NewDefaultLogger()},
 		LogLevel:         logger.ERROR,
 		// Without this the Tab key skips every button on macOS.
