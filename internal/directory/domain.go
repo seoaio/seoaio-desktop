@@ -81,6 +81,9 @@ type Directory struct {
 	Source string `json:"source"`
 	// Checked is the day on which we last opened the address of a built-in entry ourselves.
 	Checked string `json:"checked"`
+	// Reached is the day on which an automatic check found the address of a catalog entry
+	// answering on its own site. Nobody looked at the page, so it never stands for Checked.
+	Reached string `json:"reached"`
 }
 
 // State of one website in one directory.

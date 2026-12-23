@@ -102,6 +102,7 @@ const catalogDefaults: directory.Directory = {
   own: false,
   source: '',
   checked: '',
+  reached: '',
 }
 
 const noProfile: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }

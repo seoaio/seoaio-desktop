@@ -44,6 +44,8 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
     await onChanged()
   })
   const field = 'h-7 rounded-sm border bg-page px-1.5 text-[13px] transition hover:border-line-strong disabled:opacity-60'
+  // Opened by SEOAIO, only reached by the automatic check, or neither.
+  const seen = d.checked ? t('dirs.checked', date(d.checked)) : d.source !== FromCatalog ? '' : d.reached ? t('dirs.reached', date(d.reached)) : t('dirs.from_catalog')
   return (
     <li className="space-y-2.5 px-4 py-3">
       <div className="flex items-start gap-3">
@@ -59,10 +61,7 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
               </span>
             )}
           </h3>
-          <p
-            className="truncate font-mono text-xs text-faint"
-            title={d.checked ? `${d.url}\n${t('dirs.checked', date(d.checked))}` : d.source === FromCatalog ? `${d.url}\n${t('dirs.from_catalog')}` : d.url}
-          >
+          <p className="truncate font-mono text-xs text-faint" title={seen ? `${d.url}\n${seen}` : d.url}>
             {shortAddress(d.url)}
           </p>
           <p className="mt-1 text-[13px] text-soft">

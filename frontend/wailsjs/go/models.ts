@@ -41,6 +41,7 @@ export namespace directory {
 	    own: boolean;
 	    source: string;
 	    checked: string;
+	    reached: string;
 	}
 	export interface Mark {
 	    state: 'to_do' | 'sent' | 'approved' | 'rejected';
@@ -68,6 +69,7 @@ export namespace directory {
 	    own: boolean;
 	    source: string;
 	    checked: string;
+	    reached: string;
 	    mark: Mark;
 	}
 	export interface SkippedLine {

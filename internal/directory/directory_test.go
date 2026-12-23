@@ -32,15 +32,19 @@ func TestBuiltinList(t *testing.T) {
 		got, err := check(Input{ID: d.ID, Name: d.Name, URL: d.URL, Kind: d.Kind, Category: d.Category, Country: d.Country, Language: d.Language, Price: d.Price})
 		require.NoError(t, err, d.Name)
 		// What check does not know comes from the catalog.
-		got.Own, got.Checked, got.Source, got.Home, got.Format, got.MaxLength = false, d.Checked, d.Source, d.Home, d.Format, d.MaxLength
+		got.Own, got.Checked, got.Reached, got.Source, got.Home, got.Format, got.MaxLength = false, d.Checked, d.Reached, d.Source, d.Home, d.Format, d.MaxLength
 		got.Rules, got.Topics, got.Priority, got.Publisher, got.Unverified = d.Rules, d.Topics, d.Priority, d.Publisher, d.Unverified
 		require.Equal(t, d, got, "stored in its final form")
 		switch d.Source {
 		case "":
 			require.Regexp(t, `^2\d{3}-\d\d-\d\d$`, d.Checked, "opened by us: %s", d.Name)
 			require.False(t, d.Unverified, d.Name)
+			require.Empty(t, d.Reached, "looked at, not only reached: %s", d.Name)
 		case FromCatalog:
 			require.Empty(t, d.Checked, "not opened by us: %s", d.Name)
+			if d.Reached != "" {
+				require.Regexp(t, `^2\d{3}-\d\d-\d\d$`, d.Reached, d.Name)
+			}
 		default:
 			t.Fatalf("unknown source %q of %s", d.Source, d.Name)
 		}

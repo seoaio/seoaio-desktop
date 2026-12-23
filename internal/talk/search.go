@@ -16,7 +16,7 @@ type language struct {
 }
 
 var languages = map[string]language{
-	"vi": {[]string{"có ai", "nên mua", "xin tư vấn", "cho hỏi", "loại nào tốt"}, []string{"voz.vn", "tinhte.vn", "webtretho.com", "otofun.net"}},
+	"vi": {[]string{"có ai", "nên mua", "xin tư vấn", "cho hỏi", "loại nào tốt"}, []string{"voz.vn", "tinhte.vn", "otofun.net"}},
 	"en": {[]string{"how do I", "can anyone recommend", "looking for", "best way to", "alternative to"}, nil},
 	"fr": {[]string{"comment", "quelqu'un connaît", "je cherche", "quel est le meilleur"}, nil},
 	"de": {[]string{"wie kann ich", "kann jemand empfehlen", "ich suche", "welches ist das beste"}, nil},

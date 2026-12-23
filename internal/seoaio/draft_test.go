@@ -96,7 +96,7 @@ func TestAPostIsWrittenOnlyAfterItsPriceWasShown(t *testing.T) {
 	require.Len(t, kept, 1)
 	require.Equal(t, "Pha V60 tại nhà", kept[0].PostTitle)
 	require.Equal(t, d.Body, kept[0].Body)
-	other, err := s.Drafts(ctx, "webtretho")
+	other, err := s.Drafts(ctx, "tinh-te")
 	require.NoError(t, err)
 	require.Empty(t, other)
 
@@ -177,7 +177,7 @@ func TestThePersonsOwnPostAndEditsStayOnThisComputer(t *testing.T) {
 	const own = "Một công thức dễ nhớ là 15 g cà phê cho 250 g nước.\n\n[hướng dẫn](<https://doigio.vn/v60>)"
 
 	// The post itself, in the format of each place, without the AI and without credits.
-	h, err := s.OwnDraft(ctx, "webtretho", "p1")
+	h, err := s.OwnDraft(ctx, "tinh-te", "p1")
 	require.NoError(t, err)
 	require.Equal(t, []any{Written, "html", "Pha V60 tại nhà", "", int64(0)}, []any{h.State, h.Format, h.Title, h.TaskID, h.Credits})
 	require.Contains(t, h.Body, `<a href="https://doigio.vn/v60">hướng dẫn</a>`)

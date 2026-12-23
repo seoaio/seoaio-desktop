@@ -95,11 +95,11 @@ test('directories: kinds of places, shown in steps, with their rules and where t
   await waitFor(() => expect(rows()).toBe(50))
   await user.click(screen.getByRole('button', { name: /^Hiện thêm 50/ }))
   await waitFor(() => expect(rows()).toBe(100))
-  expect(screen.getByText(/^598 nơi lấy từ danh sách backlink-launchpad của Wriai/)).toBeTruthy()
+  expect(screen.getByText(/^577 nơi lấy từ danh sách backlink-launchpad của Wriai/)).toBeTruthy()
 
   await user.selectOptions(screen.getByLabelText('Loại'), 'forum')
   await waitFor(() => expect(rows()).toBe(50))
-  expect(screen.getByRole('button', { name: 'Hiện thêm 39 (còn 39)' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Hiện thêm 32 (còn 32)' })).toBeTruthy()
   await user.selectOptions(screen.getByLabelText('Loại'), '')
   await user.type(screen.getByLabelText('Tìm directory'), 'brands vietnam')
   await waitFor(() => expect(rows()).toBe(1))
@@ -107,6 +107,10 @@ test('directories: kinds of places, shown in steps, with their rules and where t
   expect(row.getByText('Cộng đồng')).toBeTruthy()
   expect(row.getByText('Chưa kiểm chứng')).toBeTruthy()
   expect(row.getByText(/^Free community posts for marketers/)).toBeTruthy()
+  // Reached by the automatic check is not the same as opened and looked at.
+  const address = row.getByText('brandsvietnam.com/congdong').getAttribute('title')
+  expect(address).toMatch(/SEOAIO kiểm tra tự động thấy địa chỉ này còn trả lời; chưa ai mở xem/)
+  expect(address).not.toMatch(/Kiểm tra địa chỉ ngày/)
 })
 
 test('a password is never filled in again, only replaced', async () => {
