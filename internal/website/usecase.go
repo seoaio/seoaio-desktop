@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/guard"
@@ -108,25 +107,6 @@ func (s *Service) Save(ctx context.Context, in Input) (Website, error) {
 		return Website{}, err
 	}
 	return w, nil
-}
-
-const (
-	maxShort = 500
-	maxLong  = 10_000
-)
-
-// SaveProfile stores what directories ask for.
-func (s *Service) SaveProfile(ctx context.Context, id string, p Profile) error {
-	for _, f := range []*string{&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath} {
-		*f = strings.TrimSpace(*f)
-	}
-	if utf8.RuneCountInString(p.Short) > maxShort {
-		return fault.New("website.short_too_long", maxShort)
-	}
-	if utf8.RuneCountInString(p.Long) > maxLong {
-		return fault.New("website.long_too_long", maxLong)
-	}
-	return s.Repo.SaveProfile(ctx, id, p)
 }
 
 // Delete forgets a website, its password, and everything that belongs to it.

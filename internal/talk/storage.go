@@ -14,19 +14,19 @@ import (
 // Storage is the Repository in the local database.
 type Storage struct{ DB *sql.DB }
 
-const columns = "id, url, title, keyword, state, reply, created_at, updated_at"
+const columns = "id, site_id, url, title, keyword, state, reply, created_at, updated_at"
 
 func scan(row interface{ Scan(...any) error }) (Thread, error) {
 	var t Thread
 	var created, updated int64
-	err := row.Scan(&t.ID, &t.URL, &t.Title, &t.Keyword, &t.State, &t.Reply, &created, &updated)
+	err := row.Scan(&t.ID, &t.SiteID, &t.URL, &t.Title, &t.Keyword, &t.State, &t.Reply, &created, &updated)
 	t.CreatedAt, t.UpdatedAt = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
 	return t, err
 }
 
-// List returns all threads: those to answer first, then the latest change first.
-func (s Storage) List(ctx context.Context) ([]Thread, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+columns+" FROM thread ORDER BY state <> 'to_answer', updated_at DESC, id")
+// List returns the threads of one website: those to answer first, then the latest change first.
+func (s Storage) List(ctx context.Context, siteID string) ([]Thread, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+columns+" FROM thread WHERE site_id = ? ORDER BY state <> 'to_answer', updated_at DESC, id", siteID)
 	if err != nil {
 		return nil, fmt.Errorf("list threads: %w", err)
 	}
@@ -57,10 +57,10 @@ func (s Storage) Get(ctx context.Context, id string) (Thread, error) {
 // Save adds or changes a thread.
 func (s Storage) Save(ctx context.Context, t Thread) error {
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO thread (id, url, title, keyword, state, reply, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO thread (id, site_id, url, title, keyword, state, reply, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET url = excluded.url, title = excluded.title, keyword = excluded.keyword,
 			state = excluded.state, reply = excluded.reply, updated_at = excluded.updated_at`,
-		t.ID, t.URL, t.Title, t.Keyword, t.State, t.Reply, t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli())
+		t.ID, t.SiteID, t.URL, t.Title, t.Keyword, t.State, t.Reply, t.CreatedAt.UnixMilli(), t.UpdatedAt.UnixMilli())
 	if store.IsDuplicate(err) {
 		return fault.New("talk.saved_already")
 	}

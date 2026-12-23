@@ -1,9 +1,11 @@
 // Package rules reads the source of the app and checks the promises that no single package
 // can keep alone: nothing is sent by itself, and nothing leaves the computer unseen.
 //
-// Two places write to other computers: the WordPress sender, for one reviewed post, and the
-// SEOAIO client, for signing in, sending reviewed links and signing out, each when the person
-// asks. A new place needs a new line below, on purpose.
+// Three places write to other computers: the WordPress sender, for one reviewed post; the
+// SEOAIO client, for signing in, sending reviewed links, asking the price of a post and having
+// it written after a review, and signing out; and the sender to the places of the catalog, for
+// one reviewed post and for connecting an account. Each acts when the person asks. A new place
+// needs a new line below, on purpose.
 package rules
 
 import (
@@ -79,11 +81,12 @@ func imports(file *ast.File) []string {
 // Whatever could reach another computer, or wait and act later, has its places or none.
 func TestWhereTheAppMayAct(t *testing.T) {
 	const sender, account, network, window = "internal/wordpress/wordpress.go", "internal/seoaio/api.go", "internal/guard/guard.go", "internal/bridge/host.go"
+	const places = "internal/publish/send.go"
 	// Only the sign-in to SEOAIO listens, on 127.0.0.1 and for one answer of the browser.
 	const callback = "internal/seoaio/signin.go"
 	none := []string{}
-	places := map[string][]string{
-		"http.MethodPost": {sender, account}, "http.MethodPut": none, "http.MethodPatch": none, "http.MethodDelete": {account},
+	watch := map[string][]string{
+		"http.MethodPost": {sender, account, places}, "http.MethodPut": none, "http.MethodPatch": none, "http.MethodDelete": {account},
 		"http.Client": {network}, "http.Transport": {network}, "net.Dialer": {network},
 		"http.DefaultClient": none, "http.DefaultTransport": none, "http.Get": none, "http.Head": none, "http.Post": none, "http.PostForm": none,
 		"net.Dial": none, "net.DialTimeout": none, "tls.Dial": none,
@@ -95,7 +98,7 @@ func TestWhereTheAppMayAct(t *testing.T) {
 	used := map[string]bool{}
 	source(t, func(path string, file *ast.File) {
 		for _, name := range names(file) {
-			place, watched := places[name]
+			place, watched := watch[name]
 			if !watched {
 				continue
 			}
@@ -158,9 +161,15 @@ func TestOnlySendWrites(t *testing.T) {
 	})
 	slices.Sort(writers)
 	require.Equal(t, []string{
+		"internal/publish/net.go client",         // passes the way to write on
+		"internal/publish/send.go Send",          // one reviewed post, with a ticket
+		"internal/publish/send.go SignIn",        // the account the person connects: a password swapped for a key, a Telegraph account
+		"internal/publish/send.go deliver",       // the requests of these two
 		"internal/seoaio/api.go AddLinks",        // reviewed links, with a ticket
+		"internal/seoaio/api.go EstimateDraft",   // the price of a post the person chose; changes nothing
 		"internal/seoaio/api.go Exchange",        // the code the person agreed to in the browser
 		"internal/seoaio/api.go SignOut",         // gives the key back when the person signs out
+		"internal/seoaio/api.go WriteDraft",      // a reviewed post to write, with a ticket
 		"internal/seoaio/api.go client",          // passes the way to write on
 		"internal/wordpress/wordpress.go Send",   // the way to write is asked for once
 		"internal/wordpress/wordpress.go client", // and passed on
@@ -170,7 +179,7 @@ func TestOnlySendWrites(t *testing.T) {
 // The parts that only prepare texts or open the browser have no way to the network.
 func TestPartsWithoutNetwork(t *testing.T) {
 	source(t, func(path string, file *ast.File) {
-		for _, part := range []string{"internal/talk/", "internal/directory/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/"} {
+		for _, part := range []string{"internal/talk/", "internal/directory/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/", "internal/adopt/", "internal/markup/"} {
 			if strings.HasPrefix(path, part) {
 				require.NotContains(t, imports(file), "net/http", path)
 				require.NotContains(t, imports(file), "net", path)

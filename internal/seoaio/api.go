@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"seoaio/desktop/internal/confirm"
@@ -64,6 +65,27 @@ func (Client) Exchange(ctx context.Context, s Server, code, verifier, redirect s
 	return Session{Key: secret.NewText(got.Key), WorkspaceID: got.WorkspaceID, WorkspaceName: got.WorkspaceName, Device: got.Device}, nil
 }
 
+// Key reads the workspace of the key and its credits. It only reads.
+func (Client) Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, error) {
+	c, err := client(s, false)
+	if err != nil {
+		return KeyInfo{}, err
+	}
+	defer c.CloseIdleConnections()
+	var got struct {
+		WorkspaceID   string `json:"workspaceId"`
+		WorkspaceName string `json:"workspaceName"`
+		Credits       *int64 `json:"credits"`
+	}
+	if err := call(ctx, c, s, http.MethodGet, "/key", key, nil, &got); err != nil {
+		return KeyInfo{}, err
+	}
+	if got.WorkspaceID == "" || got.Credits == nil {
+		return KeyInfo{}, fault.New("seoaio.bad_answer")
+	}
+	return KeyInfo{WorkspaceID: got.WorkspaceID, WorkspaceName: got.WorkspaceName, Credits: *got.Credits}, nil
+}
+
 // Sites lists the websites of the workspace. It only reads.
 func (Client) Sites(ctx context.Context, s Server, key secret.Text, workspaceID string) ([]Site, error) {
 	c, err := client(s, false)
@@ -75,13 +97,17 @@ func (Client) Sites(ctx context.Context, s Server, key secret.Text, workspaceID 
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Domain string `json:"domain"`
+		URL    string `json:"url"`
 	}
 	if err := call(ctx, c, s, http.MethodGet, "/workspaces/"+url.PathEscape(workspaceID)+"/sites", key, nil, &got); err != nil {
 		return nil, err
 	}
 	out := make([]Site, 0, len(got))
 	for _, g := range got {
-		out = append(out, Site{ID: g.ID, Name: g.Name, Domain: g.Domain})
+		if g.ID == "" {
+			return nil, fault.New("seoaio.bad_answer")
+		}
+		out = append(out, Site{ID: g.ID, Name: g.Name, Domain: g.Domain, URL: g.URL})
 	}
 	return out, nil
 }
@@ -119,6 +145,133 @@ func (Client) AddLinks(ctx context.Context, ticket confirm.Ticket, s Server, key
 		}
 	}
 	return added, nil
+}
+
+// placementRequest is the body SEOAIO takes for a post for one place.
+type placementRequest struct {
+	Place Place `json:"place"`
+	Post  struct {
+		Title string `json:"title"`
+		Body  string `json:"body"`
+		// Link is left out when the post has none: SEOAIO then links to the website.
+		Link     string   `json:"link,omitempty"`
+		LinkText string   `json:"linkText"`
+		Tags     []string `json:"tags"`
+	} `json:"post"`
+	Instruction string `json:"instruction"`
+}
+
+func (o Order) path() string {
+	return "/workspaces/" + url.PathEscape(o.WorkspaceID) + "/sites/" + url.PathEscape(o.SiteID) + "/placement-drafts"
+}
+
+func (o Order) request() placementRequest {
+	r := placementRequest{Place: o.Place, Instruction: o.Instruction}
+	r.Post.Title, r.Post.Body, r.Post.Link, r.Post.LinkText, r.Post.Tags = o.Post.Title, o.Post.Body, o.Post.Link, o.Post.LinkText, o.Post.Tags
+	return r
+}
+
+// EstimateDraft asks SEOAIO what a post for a place will cost. SEOAIO reads the post to
+// measure it and changes nothing; the person asks for the price, after seeing the order.
+func (Client) EstimateDraft(ctx context.Context, s Server, key secret.Text, o Order) (Price, error) {
+	if o.Server != s.URL {
+		return Price{}, fault.New("confirm.changed")
+	}
+	c, err := client(s, true)
+	if err != nil {
+		return Price{}, err
+	}
+	defer c.CloseIdleConnections()
+	var got struct {
+		Expected *int64 `json:"expected"`
+		Hold     *int64 `json:"hold"`
+	}
+	if err := call(ctx, c, s, http.MethodPost, o.path()+"/estimate", key, o.request(), &got); err != nil {
+		return Price{}, err
+	}
+	if got.Expected == nil || got.Hold == nil || *got.Hold < 0 {
+		return Price{}, fault.New("seoaio.bad_answer")
+	}
+	return Price{Expected: *got.Expected, Hold: *got.Hold}, nil
+}
+
+// WriteDraft has SEOAIO write a reviewed post, which costs credits. It works only with a
+// ticket for exactly this order, and once per ticket. SEOAIO answers at once with its task.
+func (Client) WriteDraft(ctx context.Context, ticket confirm.Ticket, s Server, key secret.Text, o Order) (Job, error) {
+	if o.Server != s.URL {
+		return Job{}, fault.New("confirm.changed")
+	}
+	c, err := client(s, true)
+	if err != nil {
+		return Job{}, err
+	}
+	defer c.CloseIdleConnections()
+	if err := ticket.Spend(o); err != nil {
+		return Job{}, err
+	}
+	var got task
+	if err := call(ctx, c, s, http.MethodPost, o.path(), key, o.request(), &got); err != nil {
+		return Job{}, err
+	}
+	return got.job()
+}
+
+// Job reads a task of SEOAIO. SEOAIO holds the answer up to wait seconds, until the task ends.
+// It only reads.
+func (Client) Job(ctx context.Context, s Server, key secret.Text, workspaceID, taskID string, wait int) (Job, error) {
+	c, err := client(s, false)
+	if err != nil {
+		return Job{}, err
+	}
+	defer c.CloseIdleConnections()
+	var got task
+	path := "/workspaces/" + url.PathEscape(workspaceID) + "/tasks/" + url.PathEscape(taskID) + "?wait=" + strconv.Itoa(wait)
+	if err := call(ctx, c, s, http.MethodGet, path, key, nil, &got); err != nil {
+		return Job{}, err
+	}
+	return got.job()
+}
+
+// task is a task as SEOAIO describes it.
+type task struct {
+	ID           string `json:"id"`
+	Status       string `json:"status"`
+	Credits      int64  `json:"credits"`
+	ErrorCode    string `json:"errorCode"`
+	ErrorMessage string `json:"errorMessage"`
+	Result       *struct {
+		Title      string `json:"title"`
+		Body       string `json:"body"`
+		Format     string `json:"format"`
+		Characters int    `json:"characters"`
+		MaxLength  int    `json:"maxLength"`
+	} `json:"result"`
+}
+
+func (t task) job() (Job, error) {
+	j := Job{ID: t.ID, Status: t.Status, Credits: t.Credits, Problem: clip(or(t.ErrorMessage, t.ErrorCode), maxNote)}
+	switch t.Status {
+	case "queued", "running", "failed", "canceled":
+	case "succeeded":
+		r := t.Result
+		if r == nil || strings.TrimSpace(r.Body) == "" || (r.Format != "plain" && r.Format != "markdown" && r.Format != "html") {
+			return Job{}, fault.New("seoaio.bad_answer")
+		}
+		j.Result = &Result{Title: r.Title, Body: r.Body, Format: r.Format, Characters: r.Characters, MaxLength: r.MaxLength}
+	default:
+		return Job{}, fault.New("seoaio.bad_answer")
+	}
+	if t.ID == "" {
+		return Job{}, fault.New("seoaio.bad_answer")
+	}
+	return j, nil
+}
+
+func or(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
 }
 
 // SignOut makes SEOAIO forget the key of this app.

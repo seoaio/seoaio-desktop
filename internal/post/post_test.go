@@ -20,6 +20,9 @@ import (
 	"seoaio/desktop/internal/wordpress/wptest"
 )
 
+// here and there are websites on SEOAIO.
+const here, there = "site-1", "site-2"
+
 // setup is the whole feature with two WordPress websites and one that is filled by hand.
 type setup struct {
 	posts        *post.Service
@@ -48,7 +51,7 @@ func start(t *testing.T) *setup {
 		Title: "Cà phê <ngon>", Body: "Đoạn **một**.\ndòng hai", Link: "https://shop.example/ca-phe", LinkText: "Cà phê [Đà Lạt]", Tags: []string{"SEO", "cà phê", "seo", " "},
 		Versions: []post.VersionInput{{WebsiteID: s.idA, Intro: "Mở đầu cho A."}, {WebsiteID: s.idB, Intro: "Lời khác hẳn cho B."}, {WebsiteID: s.hand}},
 	}
-	p, err := s.posts.Save(t.Context(), s.in)
+	p, err := s.posts.Save(t.Context(), here, s.in)
 	require.NoError(t, err)
 	s.id, s.in.ID = p.ID, p.ID
 	return s
@@ -84,7 +87,7 @@ func TestNothingIsSentBeforeTheConfirmation(t *testing.T) {
 	_, err := s.posts.Prepare(t.Context(), s.id)
 	require.NoError(t, err)
 	r := s.review(t)
-	_, err = s.posts.List(t.Context())
+	_, err = s.posts.List(t.Context(), here)
 	require.NoError(t, err)
 	require.Empty(t, s.a.Writes(), "saving, preparing and reviewing only read")
 
@@ -162,7 +165,7 @@ func TestEveryChangeAfterTheReviewStopsSending(t *testing.T) {
 			s := start(t)
 			r := s.review(t)
 			change(t, s)
-			_, err := s.posts.Save(t.Context(), s.in)
+			_, err := s.posts.Save(t.Context(), here, s.in)
 			require.NoError(t, err)
 			_, err = s.posts.Send(t.Context(), r.Token, s.id, s.idA, wordpress.Draft)
 			code(t, "confirm.changed", err)
@@ -289,7 +292,7 @@ func TestReviewRefuses(t *testing.T) {
 	_, err = s.posts.Review(t.Context(), s.id, s.idA, "future")
 	code(t, "post.unknown_status", err)
 	s.in.Body, s.in.Link, s.in.Versions[0].Intro = "", "", ""
-	_, err = s.posts.Save(t.Context(), s.in)
+	_, err = s.posts.Save(t.Context(), here, s.in)
 	require.NoError(t, err)
 	_, err = s.posts.Review(t.Context(), s.id, s.idA, wordpress.Draft)
 	code(t, "post.empty", err)
@@ -310,7 +313,7 @@ func TestPrepareForTheClipboard(t *testing.T) {
 func TestLinkIsNotAddedTwice(t *testing.T) {
 	s := start(t)
 	s.in.Body = "Xem [ở đây](https://shop.example/ca-phe)."
-	_, err := s.posts.Save(t.Context(), s.in)
+	_, err := s.posts.Save(t.Context(), here, s.in)
 	require.NoError(t, err)
 	require.Equal(t, 1, strings.Count(s.review(t).Submission.HTML, "shop.example"))
 }
@@ -320,7 +323,7 @@ func TestWarnsAboutDuplicateContent(t *testing.T) {
 	s.in.Body = strings.Repeat("Một đoạn văn đủ dài để hai website giống nhau thật sự. ", 1) + strings.Join(strings.Fields("a b c d e f g h i j k l m n o p q r s t u v w x y z aa bb cc dd ee ff gg hh ii jj kk"), " ")
 	twins := func(a, b, c string) []post.Twin {
 		s.in.Versions = []post.VersionInput{{WebsiteID: s.idA, Intro: a}, {WebsiteID: s.idB, Intro: b}, {WebsiteID: s.hand, Intro: c}}
-		_, err := s.posts.Save(t.Context(), s.in)
+		_, err := s.posts.Save(t.Context(), here, s.in)
 		require.NoError(t, err)
 		p, err := s.posts.Prepare(t.Context(), s.id)
 		require.NoError(t, err)
@@ -355,7 +358,7 @@ func TestSentVersionStaysOnRecord(t *testing.T) {
 	_, err := s.posts.Send(t.Context(), s.review(t).Token, s.id, s.idA, wordpress.Draft)
 	require.NoError(t, err)
 	s.in.Versions = s.in.Versions[1:]
-	p, err := s.posts.Save(t.Context(), s.in)
+	p, err := s.posts.Save(t.Context(), here, s.in)
 	require.NoError(t, err)
 	require.Len(t, p.Versions, 3)
 	require.Equal(t, post.Sent, s.version(t, s.idA).State)
@@ -379,19 +382,43 @@ func TestSaveAndDelete(t *testing.T) {
 	p, err := s.posts.Get(t.Context(), s.id)
 	require.NoError(t, err)
 	require.Equal(t, []string{"SEO", "cà phê"}, p.Tags)
-	_, err = s.posts.Save(t.Context(), post.Input{Title: " "})
+	_, err = s.posts.Save(t.Context(), here, post.Input{Title: " "})
 	code(t, "post.needs_title", err)
-	_, err = s.posts.Save(t.Context(), post.Input{Title: "x", Tags: strings.Fields(manyWords("t"))})
+	_, err = s.posts.Save(t.Context(), here, post.Input{Title: "x", Tags: strings.Fields(manyWords("t"))})
 	code(t, "post.too_many_tags", err)
-	_, err = s.posts.Save(t.Context(), post.Input{Title: "x", Versions: []post.VersionInput{{WebsiteID: s.idA}, {WebsiteID: s.idA}}})
+	_, err = s.posts.Save(t.Context(), here, post.Input{Title: "x", Versions: []post.VersionInput{{WebsiteID: s.idA}, {WebsiteID: s.idA}}})
 	code(t, "post.website_twice", err)
 
 	require.NoError(t, s.sites.Delete(t.Context(), s.idB))
-	list, err := s.posts.List(t.Context())
+	list, err := s.posts.List(t.Context(), here)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	require.Len(t, list[0].Versions, 2)
 	require.NoError(t, s.posts.Delete(t.Context(), s.id))
 	_, err = s.posts.Get(t.Context(), s.id)
+	code(t, "post.not_found", err)
+}
+
+// A post belongs to the website it was written for, and only shows there.
+func TestPostsBelongToOneWebsite(t *testing.T) {
+	s := start(t)
+	other, err := s.posts.Save(t.Context(), there, post.Input{Title: "Cho website khác"})
+	require.NoError(t, err)
+	require.Equal(t, there, other.SiteID)
+	list, err := s.posts.List(t.Context(), here)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, s.id, list[0].ID)
+	require.Equal(t, here, list[0].SiteID)
+	list, err = s.posts.List(t.Context(), there)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+
+	// Changing it keeps it where it is, and a post of another website cannot be changed from here.
+	s.in.Title = "Đổi tên"
+	p, err := s.posts.Save(t.Context(), here, s.in)
+	require.NoError(t, err)
+	require.Equal(t, here, p.SiteID)
+	_, err = s.posts.Save(t.Context(), there, s.in)
 	code(t, "post.not_found", err)
 }

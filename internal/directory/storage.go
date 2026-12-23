@@ -14,11 +14,11 @@ import (
 // Storage is the Repository in the local database.
 type Storage struct{ DB *sql.DB }
 
-const columns = "id, name, url, category, country, language, price, note"
+const columns = "id, name, url, kind, category, country, language, price, note"
 
 func scan(row interface{ Scan(...any) error }) (Directory, error) {
-	d := Directory{Own: true}
-	return d, row.Scan(&d.ID, &d.Name, &d.URL, &d.Category, &d.Country, &d.Language, &d.Price, &d.Note)
+	d := Directory{Own: true, Format: Plain}
+	return d, row.Scan(&d.ID, &d.Name, &d.URL, &d.Kind, &d.Category, &d.Country, &d.Language, &d.Price, &d.Note)
 }
 
 // List returns the person's own directories, the latest first.
@@ -54,11 +54,11 @@ func (s Storage) Get(ctx context.Context, id string) (Directory, error) {
 // Save adds or changes a directory.
 func (s Storage) Save(ctx context.Context, d Directory) error {
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO own_directory (id, name, url, category, country, language, price, note, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, category = excluded.category,
+		INSERT INTO own_directory (id, name, url, kind, category, country, language, price, note, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url, kind = excluded.kind, category = excluded.category,
 			country = excluded.country, language = excluded.language, price = excluded.price, note = excluded.note`,
-		d.ID, d.Name, d.URL, d.Category, d.Country, d.Language, d.Price, d.Note, time.Now().UnixMilli())
+		d.ID, d.Name, d.URL, d.Kind, d.Category, d.Country, d.Language, d.Price, d.Note, time.Now().UnixMilli())
 	if store.IsDuplicate(err) {
 		return fault.New("directory.known")
 	}
@@ -75,14 +75,19 @@ func (s Storage) Delete(ctx context.Context, id string) error {
 		if err := store.One(res, err, "directory.not_found"); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "DELETE FROM directory_mark WHERE directory_id = ?", id)
-		return err
+		if _, err := tx.ExecContext(ctx, "DELETE FROM directory_mark WHERE directory_id = ?", id); err != nil {
+			return fmt.Errorf("delete marks: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM site_mark WHERE directory_id = ?", id); err != nil {
+			return fmt.Errorf("delete marks: %w", err)
+		}
+		return nil
 	})
 }
 
-// Marks returns the marks of one website by directory.
-func (s Storage) Marks(ctx context.Context, websiteID string) (map[string]Mark, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT directory_id, state, day, note FROM directory_mark WHERE website_id = ?", websiteID)
+// Marks returns the marks of one website on SEOAIO by directory.
+func (s Storage) Marks(ctx context.Context, siteID string) (map[string]Mark, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT directory_id, state, day, note FROM site_mark WHERE site_id = ?", siteID)
 	if err != nil {
 		return nil, fmt.Errorf("list marks: %w", err)
 	}
@@ -100,11 +105,43 @@ func (s Storage) Marks(ctx context.Context, websiteID string) (map[string]Mark, 
 }
 
 // SaveMark stores a mark.
-func (s Storage) SaveMark(ctx context.Context, websiteID, directoryID string, m Mark) error {
-	res, err := s.DB.ExecContext(ctx, `
-		INSERT INTO directory_mark (website_id, directory_id, state, day, note)
-		SELECT id, ?, ?, ?, ? FROM website WHERE id = ?
-		ON CONFLICT (website_id, directory_id) DO UPDATE SET state = excluded.state, day = excluded.day, note = excluded.note`,
-		directoryID, m.State, m.Day, m.Note, websiteID)
-	return store.One(res, err, "website.not_found")
+func (s Storage) SaveMark(ctx context.Context, siteID, directoryID string, m Mark) error {
+	_, err := s.DB.ExecContext(ctx, `
+		INSERT INTO site_mark (site_id, directory_id, state, day, note) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (site_id, directory_id) DO UPDATE SET state = excluded.state, day = excluded.day, note = excluded.note`,
+		siteID, directoryID, m.State, m.Day, m.Note)
+	if err != nil {
+		return fmt.Errorf("save mark: %w", err)
+	}
+	return nil
+}
+
+// Profile returns the profile of one website on SEOAIO, empty when there is none yet.
+func (s Storage) Profile(ctx context.Context, siteID string) (Profile, error) {
+	var p Profile
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT short_text, long_text, category, email, phone, address, logo_path FROM site_profile WHERE site_id = ?`, siteID).
+		Scan(&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Profile{}, nil
+	}
+	if err != nil {
+		return Profile{}, fmt.Errorf("read profile: %w", err)
+	}
+	return p, nil
+}
+
+// SaveProfile stores the profile of one website on SEOAIO.
+func (s Storage) SaveProfile(ctx context.Context, siteID string, p Profile) error {
+	_, err := s.DB.ExecContext(ctx, `
+		INSERT INTO site_profile (site_id, short_text, long_text, category, email, phone, address, logo_path)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (site_id) DO UPDATE SET short_text = excluded.short_text, long_text = excluded.long_text,
+			category = excluded.category, email = excluded.email, phone = excluded.phone, address = excluded.address,
+			logo_path = excluded.logo_path`,
+		siteID, p.Short, p.Long, p.Category, p.Email, p.Phone, p.Address, p.LogoPath)
+	if err != nil {
+		return fmt.Errorf("save profile: %w", err)
+	}
+	return nil
 }

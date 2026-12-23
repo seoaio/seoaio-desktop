@@ -32,19 +32,7 @@ type Website struct {
 	// AllowLocal is the person's explicit permission to reach this website although it is on
 	// this computer or in the local network.
 	AllowLocal bool      `json:"allowLocal"`
-	Profile    Profile   `json:"profile"`
 	CreatedAt  time.Time `json:"createdAt" ts_type:"string"`
-}
-
-// Profile is what directories ask for.
-type Profile struct {
-	Short    string `json:"short"`
-	Long     string `json:"long"`
-	Category string `json:"category"`
-	Email    string `json:"email"`
-	Phone    string `json:"phone"`
-	Address  string `json:"address"`
-	LogoPath string `json:"logoPath"`
 }
 
 // Input is what the person fills in. An empty password keeps the stored one.
@@ -64,7 +52,6 @@ type Repository interface {
 	List(ctx context.Context) ([]Website, error)
 	Get(ctx context.Context, id string) (Website, error)
 	Save(ctx context.Context, w Website) error
-	SaveProfile(ctx context.Context, id string, p Profile) error
 	Delete(ctx context.Context, id string) error
 }
 

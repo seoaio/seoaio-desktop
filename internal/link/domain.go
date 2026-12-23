@@ -19,7 +19,9 @@ const (
 
 // Link is one watched link.
 type Link struct {
-	ID     string `json:"id"`
+	ID string `json:"id"`
+	// SiteID is the website on SEOAIO that the link is for.
+	SiteID string `json:"siteId"`
 	Source string `json:"source"`
 	Target string `json:"target"`
 	Note   string `json:"note"`
@@ -44,7 +46,7 @@ type NewLink struct {
 // Repository persists links.
 type Repository interface {
 	Add(ctx context.Context, links []Link) (int, error)
-	List(ctx context.Context) ([]Link, error)
+	List(ctx context.Context, siteID string) ([]Link, error)
 	Get(ctx context.Context, id string) (Link, error)
 	SaveCheck(ctx context.Context, l Link) error
 	Delete(ctx context.Context, id string) error

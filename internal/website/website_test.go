@@ -113,23 +113,6 @@ func TestPasswordGoesWithTheWebsite(t *testing.T) {
 	code(t, "website.not_found", s.Delete(t.Context(), again.ID))
 }
 
-func TestProfile(t *testing.T) {
-	s, _ := service(t)
-	w, err := s.Save(t.Context(), blog())
-	require.NoError(t, err)
-	p := website.Profile{Short: "ngắn", Long: "dài", Category: "SEO", Email: "a@example.com", Phone: "1", Address: "Hà Nội", LogoPath: "/x/logo.png"}
-	require.NoError(t, s.SaveProfile(t.Context(), w.ID, p))
-	in := blog()
-	in.ID = w.ID
-	_, err = s.Save(t.Context(), in)
-	require.NoError(t, err)
-	got, err := s.Get(t.Context(), w.ID)
-	require.NoError(t, err)
-	require.Equal(t, p, got.Profile)
-	code(t, "website.not_found", s.SaveProfile(t.Context(), "nope", p))
-	code(t, "website.short_too_long", s.SaveProfile(t.Context(), w.ID, website.Profile{Short: strings.Repeat("ă", 501)}))
-}
-
 func TestConnection(t *testing.T) {
 	wp := wptest.New(t)
 	s, _ := service(t)

@@ -3,51 +3,72 @@ import { useMemo, useState } from 'react'
 import { api, type directory } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
-import { PageHead, useShell } from '../shell'
+import { PageHead } from '../shell'
 import { Button, Card, Empty, FaultNotice, Loading, Notice, Segments, Select, TextField, useFaultText } from '../ui/basics'
-import { DirectoryDialog } from './DirectoryDialog'
-import { DirectoryRow, states, type MarkState } from './DirectoryRow'
+import { DirectoryDialog, kinds } from './DirectoryDialog'
+import { DirectoryRow, FromCatalog, states, type MarkState } from './DirectoryRow'
 import { ProfilePanel } from './ProfilePanel'
 
-const none = { text: '', category: '', country: '', price: '', state: 'all' as MarkState | 'all' }
+const none = { text: '', kind: '', category: '', country: '', price: '', how: '' as '' | 'api' | 'hand', state: 'all' as MarkState | 'all' }
+// So many places do not fit on one page: they come in steps.
+const step = 50
 
 export function DirectoriesPage() {
   const { t, country, language } = useI18n()
-  const { go } = useShell()
-  const websites = useLoad(api.websites.List)
-  const [chosen, setChosen] = useState('')
-  const website = websites.data?.find((w) => w.id === chosen) ?? websites.data?.[0]
-  const entries = useLoad(() => api.directories.List(website?.id ?? ''), websites.data ? (website?.id ?? '') : undefined)
+  const entries = useLoad(api.directories.List)
+  // The places that take a post through their API; the rest take it by hand.
+  const specs = useLoad(api.publish.Kinds)
+  const byApi = useMemo(() => new Set(specs.data?.map((s) => s.kind)), [specs.data])
   const [filter, setFilter] = useState(none)
   const [editing, setEditing] = useState<directory.Entry | 'new'>()
-  const set = (part: Partial<typeof none>) => setFilter((f) => ({ ...f, ...part }))
+  const [limit, setLimit] = useState(step)
+  const set = (part: Partial<typeof none>) => {
+    setFilter((f) => ({ ...f, ...part }))
+    setLimit(step)
+  }
 
   const list = useMemo(() => entries.data ?? [], [entries.data])
   const matching = useMemo(() => {
     const text = plain(filter.text)
     return list.filter(
       (d) =>
-        (!text || plain(`${d.name} ${d.url} ${d.note} ${d.mark.note}`).includes(text)) &&
+        (!text || plain(`${d.name} ${d.url} ${d.note} ${d.mark.note} ${d.rules} ${d.topics.join(' ')}`).includes(text)) &&
+        (!filter.kind || d.kind === filter.kind) &&
         (!filter.category || d.category === filter.category) &&
         (!filter.country || d.country === filter.country) &&
-        (!filter.price || d.price === filter.price),
+        (!filter.price || d.price === filter.price) &&
+        (!filter.how || byApi.has(d.publisher) === (filter.how === 'api')),
     )
-  }, [list, filter])
+  }, [list, filter, byApi])
   const shown = matching.filter((d) => filter.state === 'all' || d.mark.state === filter.state)
   const categories = [...new Set(list.map((d) => d.category))]
     .map((value) => ({ value, label: t(`dirs.category.${value}` as MessageKey) }))
     .sort((a, b) => a.label.localeCompare(b.label, language))
+  const fromCatalog = list.filter((d) => d.source === FromCatalog).length
   const countries = [...new Set(list.map((d) => d.country))].map((value) => ({ value, label: country(value) })).sort((a, b) => a.label.localeCompare(b.label, language))
 
   return (
     <>
       <PageHead number="03" label={t('nav.directories')} heading={t('dirs.heading')} intro={t('dirs.intro')} />
-      <FaultNotice fault={websites.error ?? entries.error} retry={() => void Promise.all([websites.reload(), entries.reload()])} />
+      <FaultNotice fault={entries.error} retry={() => void entries.reload()} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_270px]">
         <div className="order-2 min-w-0 space-y-4 lg:order-1">
           <Card>
-            <div className="grid gap-3 grid-cols-2">
+            <div className="grid grid-cols-2 gap-3">
               <TextField label={t('dirs.search')} type="search" value={filter.text} onChange={(e) => set({ text: e.target.value })} />
+              <Select label={t('publish.how')} value={filter.how} onChange={(e) => set({ how: e.target.value as typeof none.how })}>
+                <option value="">{t('do.all')}</option>
+                <option value="api">{t('publish.how.api', list.filter((d) => byApi.has(d.publisher)).length)}</option>
+                <option value="hand">{t('publish.how.hand', list.filter((d) => !byApi.has(d.publisher)).length)}</option>
+              </Select>
+              <Select label={t('dirs.kind')} value={filter.kind} onChange={(e) => set({ kind: e.target.value })}>
+                <option value="">{t('do.all')}</option>
+                {kinds.map((k) => (
+                  <option key={k} value={k}>
+                    {t('dirs.kind_count', t(`dirs.kind.${k}`), list.filter((d) => d.kind === k).length)}
+                  </option>
+                ))}
+              </Select>
               <Select label={t('dirs.category')} value={filter.category} onChange={(e) => set({ category: e.target.value })}>
                 <option value="">{t('do.all')}</option>
                 {categories.map((c) => (
@@ -77,7 +98,10 @@ export function DirectoriesPage() {
               <Segments
                 label={t('dirs.state')}
                 value={filter.state}
-                onChange={(state) => set({ state })}
+                onChange={(state) => {
+                  setFilter((f) => ({ ...f, state }))
+                  setLimit(step)
+                }}
                 options={[
                   { value: 'all' as const, label: t('do.all'), count: matching.length },
                   ...states.map((s) => ({ value: s, label: t(`dirs.state.${s}`), count: matching.filter((d) => d.mark.state === s).length })),
@@ -90,33 +114,28 @@ export function DirectoriesPage() {
           </Card>
           {!entries.data && !entries.error && <Loading />}
           {entries.data && shown.length === 0 && (
-            <Empty icon={FolderTree} action={<Button onClick={() => setFilter(none)}>{t('dirs.clear')}</Button>}>
+            <Empty icon={FolderTree} action={<Button onClick={() => set(none)}>{t('dirs.clear')}</Button>}>
               {t('dirs.none')}
             </Empty>
           )}
           {shown.length > 0 && (
             <ul className="divide-y divide-line rounded-lg border border-line">
-              {shown.map((d) => (
-                <DirectoryRow key={d.id} entry={d} websiteId={website?.id ?? ''} onChanged={entries.reload} onEdit={() => setEditing(d)} />
+              {shown.slice(0, limit).map((d) => (
+                <DirectoryRow key={d.id} entry={d} api={byApi.has(d.publisher)} onChanged={entries.reload} onEdit={() => setEditing(d)} />
               ))}
             </ul>
           )}
+          {shown.length > limit && (
+            <div className="flex justify-center">
+              <Button onClick={() => setLimit(limit + step)}>{t('dirs.more', Math.min(step, shown.length - limit), shown.length - limit)}</Button>
+            </div>
+          )}
+          {fromCatalog > 0 && <p className="text-[13px] text-pretty text-faint">{t('dirs.source', fromCatalog)}</p>}
           <OwnFile onImported={entries.reload} />
         </div>
         <aside className="order-1 lg:sticky lg:top-4 lg:order-2">
           <Card>
-            {website ? (
-              <ProfilePanel websites={websites.data ?? []} website={website} onChoose={setChosen} />
-            ) : (
-              websites.data && (
-                <div className="space-y-3">
-                  <p className="text-soft">{t('dirs.no_website')}</p>
-                  <Button kind="primary" onClick={() => go('websites')}>
-                    {t('sites.add')}
-                  </Button>
-                </div>
-              )
-            )}
+            <ProfilePanel />
           </Card>
         </aside>
       </div>

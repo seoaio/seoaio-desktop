@@ -6,8 +6,12 @@ import (
 	"fmt"
 )
 
-// Every address in this file was opened and looked at on the day it carries. To add one, do
-// the same: the page must answer, belong to that directory, and be more than a link farm.
+// The file has two parts. The entries of SEOAIO carry the day on which their address was
+// opened and looked at; to add one, do the same: the page must answer, belong to that place,
+// and be more than a link farm. The entries with source "backlink-launchpad" come from the
+// catalog of Wriai (github.com/BoxiBoxi/backlink-launchpad, MIT, licence in third_party),
+// downloaded on 23 December 2026: they carry no day, and "unverified" when the catalog itself
+// has not verified the start page or the rules.
 //
 //go:embed directories.json
 var builtinJSON []byte

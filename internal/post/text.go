@@ -1,30 +1,21 @@
 package post
 
 import (
-	"bytes"
-	"fmt"
 	"math"
 	"strings"
 	"unicode"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/renderer/html"
+	"seoaio/desktop/internal/markup"
 )
 
 // The person writes for their own website, so their own HTML stays as it is, and a line
 // break in the text is a line break in the post.
-var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(html.WithUnsafe(), html.WithHardWraps()))
-
-func toHTML(text string) (string, error) {
-	var b bytes.Buffer
-	if err := markdown.Convert([]byte(text), &b); err != nil {
-		return "", fmt.Errorf("render text: %w", err)
-	}
-	return strings.TrimSpace(b.String()), nil
-}
+var toHTML = markup.HTML
 
 var linkText = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`)
+
+// Text is the post as one Markdown text, with its link.
+func Text(p Post) string { return compose(p, "") }
 
 // compose joins introduction, body and link. A link that the text already holds is not
 // added again.

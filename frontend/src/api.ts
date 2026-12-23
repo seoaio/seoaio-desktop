@@ -2,12 +2,13 @@ import * as App from '../wailsjs/go/bridge/App'
 import * as Directories from '../wailsjs/go/bridge/Directories'
 import * as Links from '../wailsjs/go/bridge/Links'
 import * as Posts from '../wailsjs/go/bridge/Posts'
+import * as Publish from '../wailsjs/go/bridge/Publish'
 import * as SEOAIO from '../wailsjs/go/bridge/SEOAIO'
 import * as Talks from '../wailsjs/go/bridge/Talks'
 import * as Websites from '../wailsjs/go/bridge/Websites'
 import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime'
 
-// The Go side of the app. All rules live there; in particular, posts.Send and
+// The Go side of the app. All rules live there; in particular, posts.Send, publish.Send and
 // seoaio.SendLinks refuse to work without the token that their review handed out for the same
 // content.
 export const api = {
@@ -15,12 +16,13 @@ export const api = {
   directories: Directories,
   links: Links,
   posts: Posts,
+  publish: Publish,
   seoaio: SEOAIO,
   talks: Talks,
   websites: Websites,
 }
 
-export type { bridge, directory, fault, link, post, seoaio, settings, talk, website, wordpress } from '../wailsjs/go/models'
+export type { adopt, bridge, directory, fault, link, post, publish, seoaio, settings, talk, update, website, wordpress } from '../wailsjs/go/models'
 
 export const copyText = (text: string) => ClipboardSetText(text)
 

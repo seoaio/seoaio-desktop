@@ -2,44 +2,71 @@ package directory
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/store/storetest"
-	"seoaio/desktop/internal/website"
 )
 
+// service returns the usecases and a website on SEOAIO.
 func service(t *testing.T) (*Service, string) {
 	t.Helper()
 	db, _ := storetest.Open(t)
-	require.NoError(t, website.Storage{DB: db}.Save(t.Context(), website.Website{ID: "w", Name: "W", URL: "https://w.example", Kind: website.Other}))
-	return &Service{Repo: Storage{DB: db}}, "w"
+	return &Service{Repo: Storage{DB: db}}, "site-1"
 }
 
 func TestBuiltinList(t *testing.T) {
 	list, err := Builtin()
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, len(list), 40)
-	ids, urls, vietnamese := map[string]bool{}, map[string]bool{}, 0
+	// As many places as WriAI offers (640).
+	require.GreaterOrEqual(t, len(list), 640)
+	publishers := []string{"devto", "hashnode", "discourse", "wordpress", "tumblr", "bluesky", "gist", "mastodon", "writefreely", "lemmy",
+		"telegraph", "microblog", "markdrop", "tidypub", "brewpage", "rentry", "hedgedoc", "qiita"}
+	ids, urls, vietnamese, kinds := map[string]bool{}, map[string]bool{}, 0, map[Kind]int{}
 	for _, d := range list {
-		got, err := check(Input{ID: d.ID, Name: d.Name, URL: d.URL, Category: d.Category, Country: d.Country, Language: d.Language, Price: d.Price})
+		got, err := check(Input{ID: d.ID, Name: d.Name, URL: d.URL, Kind: d.Kind, Category: d.Category, Country: d.Country, Language: d.Language, Price: d.Price})
 		require.NoError(t, err, d.Name)
-		got.Own, got.Checked = false, d.Checked
+		// What check does not know comes from the catalog.
+		got.Own, got.Checked, got.Source, got.Home, got.Format, got.MaxLength = false, d.Checked, d.Source, d.Home, d.Format, d.MaxLength
+		got.Rules, got.Topics, got.Priority, got.Publisher, got.Unverified = d.Rules, d.Topics, d.Priority, d.Publisher, d.Unverified
 		require.Equal(t, d, got, "stored in its final form")
-		require.Regexp(t, `^2\d{3}-\d\d-\d\d$`, d.Checked, d.Name)
-		u, err := url.Parse(d.URL)
-		require.NoError(t, err)
-		require.Equal(t, "https", u.Scheme, d.Name)
+		switch d.Source {
+		case "":
+			require.Regexp(t, `^2\d{3}-\d\d-\d\d$`, d.Checked, "opened by us: %s", d.Name)
+			require.False(t, d.Unverified, d.Name)
+		case FromCatalog:
+			require.Empty(t, d.Checked, "not opened by us: %s", d.Name)
+		default:
+			t.Fatalf("unknown source %q of %s", d.Source, d.Name)
+		}
+		require.Contains(t, []Format{Plain, Markdown, HTML}, d.Format, d.Name)
+		require.True(t, d.MaxLength >= 0 && d.Priority >= 0 && d.Priority <= 100, d.Name)
+		require.True(t, d.Publisher == "" || slices.Contains(publishers, d.Publisher), d.Name)
+		require.LessOrEqual(t, utf8.RuneCountInString(d.Rules), 400, d.Name)
+		for _, address := range []string{d.URL, d.Home} {
+			if address == "" {
+				continue
+			}
+			u, err := url.Parse(address)
+			require.NoError(t, err)
+			require.Equal(t, "https", u.Scheme, d.Name)
+		}
 		require.False(t, ids[d.ID] || urls[d.URL], "twice: %s", d.Name)
 		ids[d.ID], urls[d.URL] = true, true
+		kinds[d.Kind]++
 		if d.Country == "VN" {
 			vietnamese++
 		}
 	}
-	require.GreaterOrEqual(t, vietnamese, 10)
+	require.GreaterOrEqual(t, vietnamese, 60)
+	for _, k := range Kinds {
+		require.Positive(t, kinds[k], "no place of kind %s", k)
+	}
 }
 
 func TestMarks(t *testing.T) {
@@ -59,7 +86,10 @@ func TestMarks(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ToDo, list[0].Mark.State)
 
-	require.Equal(t, "website.not_found", fault.CodeOf(s.SaveMark(t.Context(), "nope", id, m)))
+	require.Equal(t, "seoaio.no_site", fault.CodeOf(s.SaveMark(t.Context(), "", id, m)))
+	other, err := s.List(t.Context(), "site-2")
+	require.NoError(t, err)
+	require.Equal(t, ToDo, other[0].Mark.State, "marks belong to one website")
 	require.Equal(t, "directory.not_found", fault.CodeOf(s.SaveMark(t.Context(), w, "nope", m)))
 	require.Equal(t, "directory.unknown_state", fault.CodeOf(s.SaveMark(t.Context(), w, id, Mark{State: "x"})))
 	require.Equal(t, "directory.bad_day", fault.CodeOf(s.SaveMark(t.Context(), w, id, Mark{State: Sent, Day: "21/12/2026"})))
@@ -69,13 +99,15 @@ func TestOwnDirectories(t *testing.T) {
 	s, w := service(t)
 	d, err := s.Save(t.Context(), Input{URL: "danhba.example/them"})
 	require.NoError(t, err)
-	require.Equal(t, Directory{ID: d.ID, Name: "danhba.example", URL: "https://danhba.example/them", Category: "general", Country: International, Language: "en", Price: Unknown, Own: true}, d)
+	require.Equal(t, Directory{ID: d.ID, Name: "danhba.example", URL: "https://danhba.example/them", Kind: KindDirectory, Category: "general", Country: International,
+		Language: "en", Price: Unknown, Format: Plain, Own: true}, d)
 	require.NoError(t, s.SaveMark(t.Context(), w, d.ID, Mark{State: Sent}))
-	_, err = s.Save(t.Context(), Input{ID: d.ID, Name: "Danh bạ", URL: d.URL, Country: "vn", Language: "VI", Price: Paid})
+	_, err = s.Save(t.Context(), Input{ID: d.ID, Name: "Danh bạ", URL: d.URL, Kind: KindForum, Country: "vn", Language: "VI", Price: Paid})
 	require.NoError(t, err)
 	list, err := s.List(t.Context(), w)
 	require.NoError(t, err)
 	require.Equal(t, "Danh bạ", list[0].Name, "own entries come first")
+	require.Equal(t, KindForum, list[0].Kind)
 	require.Equal(t, Sent, list[0].Mark.State)
 
 	builtin, err := Builtin()
@@ -83,6 +115,7 @@ func TestOwnDirectories(t *testing.T) {
 	for want, in := range map[string]Input{
 		"directory.known":            {URL: d.URL},
 		"directory.unknown_category": {URL: "https://a.example", Category: "x"},
+		"directory.unknown_kind":     {URL: "https://a.example", Kind: "x"},
 		"directory.unknown_country":  {URL: "https://a.example", Country: "Vietnam"},
 		"directory.unknown_language": {URL: "https://a.example", Language: "vie"},
 		"directory.unknown_price":    {URL: "https://a.example", Price: "cheap"},
@@ -99,11 +132,12 @@ func TestOwnDirectories(t *testing.T) {
 
 func TestCSVRoundTrip(t *testing.T) {
 	from, _ := service(t)
-	_, err := from.Save(t.Context(), Input{Name: `=HYPERLINK("x"), "Danh bạ"`, URL: "https://a.example", Country: "VN", Language: "vi", Price: Both, Note: "-1 dòng\nhai", Category: "local"})
+	_, err := from.Save(t.Context(), Input{Name: `=HYPERLINK("x"), "Danh bạ"`, URL: "https://a.example", Kind: KindCommunity, Country: "VN", Language: "vi", Price: Both,
+		Note: "-1 dòng\nhai", Category: "local"})
 	require.NoError(t, err)
 	data, err := from.Export(t.Context())
 	require.NoError(t, err)
-	require.True(t, strings.HasPrefix(string(data), "\ufeffname,url,category,country,language,price,note\n"))
+	require.True(t, strings.HasPrefix(string(data), "\ufeffname,url,category,country,language,price,note,kind\n"))
 	require.NotContains(t, string(data), "\n=")
 	require.NotContains(t, string(data), "\n\"=", "a spreadsheet must not run it as a formula")
 
@@ -143,4 +177,25 @@ func TestImportKeepsGoodLines(t *testing.T) {
 		_, err := s.Import(t.Context(), []byte(data))
 		require.Equal(t, want, fault.CodeOf(err))
 	}
+}
+
+// The profile belongs to one website on SEOAIO and is empty until it is filled in.
+func TestProfile(t *testing.T) {
+	s, w := service(t)
+	got, err := s.Profile(t.Context(), w)
+	require.NoError(t, err)
+	require.Equal(t, Profile{}, got)
+	p := Profile{Short: " ngắn ", Long: "dài", Category: "SEO", Email: "a@example.com", Phone: "1", Address: "Hà Nội", LogoPath: "/x/logo.png"}
+	require.NoError(t, s.SaveProfile(t.Context(), w, p))
+	got, err = s.Profile(t.Context(), w)
+	require.NoError(t, err)
+	p.Short = "ngắn"
+	require.Equal(t, p, got)
+	other, err := s.Profile(t.Context(), "site-2")
+	require.NoError(t, err)
+	require.Equal(t, Profile{}, other)
+
+	require.Equal(t, "seoaio.no_site", fault.CodeOf(s.SaveProfile(t.Context(), "", p)))
+	require.Equal(t, "profile.short_too_long", fault.CodeOf(s.SaveProfile(t.Context(), w, Profile{Short: strings.Repeat("ă", 501)})))
+	require.Equal(t, "profile.long_too_long", fault.CodeOf(s.SaveProfile(t.Context(), w, Profile{Long: strings.Repeat("ă", 10_001)})))
 }

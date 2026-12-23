@@ -1,10 +1,10 @@
-import { FolderOpen, PlugZap, Save, Trash2 } from 'lucide-react'
+import { PlugZap, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, type website } from '../api'
 import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
 import { useUnsaved } from '../shell'
-import { Button, Card, Checkbox, FaultNotice, Notice, Select, TextArea, TextField, useFlash } from '../ui/basics'
+import { Button, Card, Checkbox, FaultNotice, Notice, Select, TextField, useFlash } from '../ui/basics'
 import { Ask } from '../ui/dialogs'
 
 const access = (w?: website.Website): website.Input => ({
@@ -18,8 +18,6 @@ const access = (w?: website.Website): website.Input => ({
   allowLocal: w?.allowLocal ?? false,
 })
 
-const emptyProfile: website.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
-
 export function WebsiteEditor({
   website: w,
   onSaved,
@@ -32,12 +30,11 @@ export function WebsiteEditor({
   const { t } = useI18n()
   const [asking, setAsking] = useState(false)
   // Each half says whether it holds unsaved changes.
-  const [unsaved, setUnsaved] = useState({ access: false, profile: false })
-  useUnsaved(unsaved.access || unsaved.profile)
+  const [unsaved, setUnsaved] = useState(false)
+  useUnsaved(unsaved)
   return (
     <div className="space-y-6">
-      <Connection website={w} onSaved={onSaved} onUnsaved={(access) => setUnsaved((u) => ({ ...u, access }))} />
-      {w && <ProfileCard website={w} onSaved={onSaved} onUnsaved={(profile) => setUnsaved((u) => ({ ...u, profile }))} />}
+      <Connection website={w} onSaved={onSaved} onUnsaved={setUnsaved} />
       {w && (
         <Button kind="danger" icon={Trash2} onClick={() => setAsking(true)}>
           {t('sites.delete')}
@@ -141,64 +138,6 @@ function Connection({ website: w, onSaved, onUnsaved }: HalfProps & { website: w
           )}
           <span role="status" className="text-soft">
             {changed ? w && t('do.unsaved') : saved && t('do.saved')}
-          </span>
-        </div>
-      </form>
-    </Card>
-  )
-}
-
-function ProfileCard({ website: w, onSaved, onUnsaved }: HalfProps & { website: website.Website }) {
-  const { t } = useI18n()
-  const [form, setForm] = useState<website.Profile>({ ...emptyProfile, ...w.profile })
-  const [saved, flash] = useFlash()
-  const same = (p: website.Profile) => (Object.keys(emptyProfile) as (keyof website.Profile)[]).every((k) => p[k] === w.profile[k])
-  const changed = !same(form)
-  const set = (part: Partial<website.Profile>) => {
-    const next = { ...form, ...part }
-    setForm(next)
-    onUnsaved(!same(next))
-  }
-  const save = useAction(async () => {
-    await api.websites.SaveProfile(w.id, form)
-    onUnsaved(false)
-    flash()
-    await onSaved(w.id)
-  })
-  const pick = useAction(async () => {
-    const path = await api.websites.PickLogo(t('sites.logo_title'))
-    if (path) set({ logoPath: path })
-  })
-  return (
-    <Card title={t('sites.profile')} hint={t('sites.profile_hint')}>
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save.run()
-        }}
-      >
-        <TextArea label={t('profile.short')} rows={2} maxLength={500} value={form.short} onChange={(e) => set({ short: e.target.value })} />
-        <TextArea label={t('profile.long')} rows={5} value={form.long} onChange={(e) => set({ long: e.target.value })} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <TextField label={t('profile.category')} value={form.category} onChange={(e) => set({ category: e.target.value })} />
-          <TextField label={t('profile.email')} type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
-          <TextField label={t('profile.phone')} type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
-          <TextField label={t('profile.address')} value={form.address} onChange={(e) => set({ address: e.target.value })} />
-        </div>
-        <div className="flex items-end gap-2">
-          <TextField label={t('profile.logo')} className="flex-1" value={form.logoPath} onChange={(e) => set({ logoPath: e.target.value })} />
-          <Button icon={FolderOpen} busy={pick.busy} onClick={() => void pick.run()}>
-            {t('sites.pick_logo')}
-          </Button>
-        </div>
-        <FaultNotice fault={save.error ?? pick.error} />
-        <div className="flex items-center gap-3">
-          <Button type="submit" kind="primary" icon={Save} busy={save.busy} disabled={!changed}>
-            {t('do.save')}
-          </Button>
-          <span role="status" className="text-soft">
-            {changed ? t('do.unsaved') : saved && t('do.saved')}
           </span>
         </div>
       </form>

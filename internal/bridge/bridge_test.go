@@ -3,6 +3,7 @@ package bridge
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -24,6 +26,7 @@ import (
 	"seoaio/desktop/internal/settings"
 	"seoaio/desktop/internal/store/storetest"
 	"seoaio/desktop/internal/talk"
+	"seoaio/desktop/internal/update"
 	"seoaio/desktop/internal/website"
 	"seoaio/desktop/internal/wordpress/wptest"
 )
@@ -43,11 +46,55 @@ func (h *fakeHost) SaveFile(_, _ string, _ File) (string, error) { return h.file
 func (h *fakeHost) Emit(string, any)                             { h.events++ }
 func (h *fakeHost) OpenFolder(dir string) error                  { h.opened = append(h.opened, dir); return nil }
 
+// start opens the app signed in to a workspace, working for the website s1.
 func start(t *testing.T) (Bound, *fakeHost, string) {
+	t.Helper()
+	b, h, dir, _ := open(t, true)
+	return b, h, dir
+}
+
+// open opens the app, signed out or working for s1.
+func open(t *testing.T, signedIn bool) (Bound, *fakeHost, string, *sql.DB) {
 	t.Helper()
 	db, dir := storetest.Open(t)
 	h := &fakeHost{ctx: t.Context()}
-	return New(db, dir, &secrettest.Vault{}, h), h, dir
+	b := New(db, dir, &secrettest.Vault{}, h)
+	if !signedIn {
+		return b, h, dir, db
+	}
+	for _, q := range []string{
+		`INSERT INTO seoaio_account (id, server, workspace_id, workspace_name, device, signed_in_at, site_id) VALUES (1, 'https://seoaio.example', 'ws1', 'W', 'D', 1, 's1')`,
+		`INSERT INTO seoaio_site (id, name, domain, position) VALUES ('s1', 'Đồi Gió', 'doigio.vn', 0), ('s2', 'Blog', 'blog.vn', 1)`,
+	} {
+		_, err := db.ExecContext(t.Context(), q)
+		require.NoError(t, err)
+	}
+	return b, h, dir, db
+}
+
+// Posts, conversations, links and directories belong to a website on SEOAIO: without one they
+// cannot be reached.
+func TestNothingWithoutAWebsite(t *testing.T) {
+	b, _, _, _ := open(t, false)
+	for name, call := range map[string]func() error{
+		"Posts.List": func() error { _, err := b.Posts.List(); return err },
+		"Posts.Save": func() error { _, err := b.Posts.Save(post.Input{Title: "x"}); return err },
+		"Talks.List": func() error { _, err := b.Talks.List(); return err },
+		"Links.Add": func() error {
+			_, err := b.Links.Add([]link.NewLink{{Source: "https://a.vn", Target: "https://b.vn"}})
+			return err
+		},
+		"Links.Check":  func() error { _, err := b.Links.CheckAll(); return err },
+		"Dirs.List":    func() error { _, err := b.Directories.List(); return err },
+		"Dirs.Profile": func() error { _, err := b.Directories.Profile(); return err },
+	} {
+		require.Equal(t, "seoaio.not_signed_in", fault.CodeOf(call()), name)
+	}
+	b2, _, _, db := open(t, true)
+	_, err := db.ExecContext(t.Context(), "UPDATE seoaio_account SET site_id = ''")
+	require.NoError(t, err)
+	_, err = b2.Posts.List()
+	require.Equal(t, "seoaio.no_site", fault.CodeOf(err))
 }
 
 // The app shows the version of its release: a tag is published only when it equals
@@ -66,16 +113,24 @@ func TestVersionIsTheOneOfTheRelease(t *testing.T) {
 
 // Every method the interface can call is listed here. Before a new one is added, answer:
 // can it send anything? Posts.Send may, for one post and one website, and SEOAIO.SendLinks,
-// for one reviewed batch. SEOAIO.SignIn and SignOut change only the key of this app.
+// for one reviewed batch, and Publish.Send, for one reviewed text and one place of the catalog.
+// Publish.Connect may, when the person connects an account there. SEOAIO.SignIn and SignOut
+// change only the key of this app.
+// App.CheckUpdate only reads the list of releases on GitHub. SEOAIO.Overview only reads the
+// workspace; ChooseSite and Adopt change only this computer.
 func TestWhatTheInterfaceCanCall(t *testing.T) {
 	want := []string{
-		"App.Info", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
-		"Directories.Delete", "Directories.Export", "Directories.Import", "Directories.List", "Directories.Save", "Directories.SaveMark",
+		"App.CheckUpdate", "App.Info", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
+		"Directories.Delete", "Directories.Export", "Directories.Import", "Directories.List", "Directories.PickLogo", "Directories.Profile",
+		"Directories.Save", "Directories.SaveMark", "Directories.SaveProfile",
 		"Links.Add", "Links.Check", "Links.CheckAll", "Links.Delete", "Links.List", "Links.StopChecking",
 		"Posts.Delete", "Posts.List", "Posts.MarkPlaced", "Posts.Prepare", "Posts.Review", "Posts.Save", "Posts.Send",
-		"SEOAIO.CancelSignIn", "SEOAIO.ReviewLinks", "SEOAIO.SendLinks", "SEOAIO.SignIn", "SEOAIO.SignOut", "SEOAIO.Status",
+		"Publish.Accounts", "Publish.Ask", "Publish.Connect", "Publish.Disconnect", "Publish.Kinds", "Publish.Place", "Publish.Publications", "Publish.Review",
+		"Publish.Send", "Publish.Targets",
+		"SEOAIO.Adopt", "SEOAIO.CancelSignIn", "SEOAIO.ChooseSite", "SEOAIO.Drafts", "SEOAIO.EditDraft", "SEOAIO.Overview", "SEOAIO.OwnDraft", "SEOAIO.ReviewDraft", "SEOAIO.ReviewLinks",
+		"SEOAIO.SendLinks", "SEOAIO.SignIn", "SEOAIO.SignOut", "SEOAIO.Status", "SEOAIO.WaitDraft", "SEOAIO.WriteDraft",
 		"Talks.Build", "Talks.Delete", "Talks.Languages", "Talks.List", "Talks.Save",
-		"Websites.Delete", "Websites.List", "Websites.PickLogo", "Websites.Save", "Websites.SaveProfile", "Websites.Test",
+		"Websites.Delete", "Websites.List", "Websites.Save", "Websites.Test",
 	}
 	b, _, _ := start(t)
 	got := []string{}
@@ -92,9 +147,40 @@ func TestWhatTheInterfaceCanCall(t *testing.T) {
 	for i := 1; i < send.NumIn(); i++ {
 		require.Equal(t, reflect.String, send.In(i).Kind(), "one post, one website: no lists")
 	}
+	out := reflect.TypeOf((*Publish).Send)
+	require.Equal(t, 5, out.NumIn(), "a token, a place, a post and a target")
+	for i := 1; i < out.NumIn(); i++ {
+		require.Equal(t, reflect.String, out.In(i).Kind(), "one post, one place: no lists")
+	}
 	links := reflect.TypeOf((*SEOAIO).SendLinks)
 	require.Equal(t, 2, links.NumIn(), "only the token of a review")
 	require.Equal(t, reflect.String, links.In(1).Kind())
+	write := reflect.TypeOf((*SEOAIO).WriteDraft)
+	require.Equal(t, 5, write.NumIn(), "the token of a review, one place, one post and the wish")
+	for i := 1; i < write.NumIn(); i++ {
+		require.Equal(t, reflect.String, write.In(i).Kind())
+	}
+}
+
+type fakeUpdates struct{ current, system string }
+
+func (f *fakeUpdates) Check(_ context.Context, current, system string) (update.Release, error) {
+	f.current, f.system = current, system
+	return update.Release{Current: current, Latest: "9.9.9", Newer: true}, nil
+}
+
+// The check compares the releases with this app, built for this system.
+func TestCheckUpdateNamesThisApp(t *testing.T) {
+	b, _, _ := start(t)
+	fake := &fakeUpdates{}
+	b.App.updates = fake
+	got, err := b.App.CheckUpdate()
+	require.NoError(t, err)
+	require.True(t, got.Newer)
+	require.Equal(t, Version, fake.current)
+	require.Equal(t, goruntime.GOOS, fake.system)
+	_, real := New(nil, "", &secrettest.Vault{}, &fakeHost{}).App.updates.(update.Checker)
+	require.True(t, real, "the app asks GitHub")
 }
 
 func TestFromWebsiteToSentPostThroughTheInterface(t *testing.T) {

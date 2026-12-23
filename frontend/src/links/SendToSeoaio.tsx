@@ -1,5 +1,6 @@
-import { RotateCw, Send } from 'lucide-react'
+import { LogIn, RotateCw, Send } from 'lucide-react'
 import { useState } from 'react'
+import { isSignedOut, useAccount } from '../account/Account'
 import { api, type seoaio } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
@@ -12,18 +13,30 @@ import { Dialog } from '../ui/dialogs'
  */
 export function SendToSeoaio({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
+  const { lost } = useAccount()
   const [attempt, setAttempt] = useState(0)
   const review = useLoad(api.seoaio.ReviewLinks, attempt)
   const [sent, setSent] = useState<seoaio.Sent>()
   const send = useAction(async (token: string) => setSent(await api.seoaio.SendLinks(token)))
   const count = review.data?.batch.groups.reduce((n, g) => n + g.links.length, 0) ?? 0
 
+  const gone = [review.error, send.error].find(isSignedOut)
+
   let footer = (
     <Button data-first onClick={onClose}>
       {t('do.close')}
     </Button>
   )
-  if (!sent && review.data && count > 0) {
+  if (gone) {
+    footer = (
+      <>
+        {footer}
+        <Button kind="primary" icon={LogIn} onClick={() => lost(gone)}>
+          {t('account.sign_in_again')}
+        </Button>
+      </>
+    )
+  } else if (!sent && review.data && count > 0) {
     const token = review.data.token
     footer = (
       <>
@@ -77,9 +90,7 @@ function Batch({ review, count }: { review: seoaio.Review; count: number }) {
       {count === 0 && <Notice tone="warn">{t('seoaio.nothing', review.skipped)}</Notice>}
       {review.batch.groups.map((g) => (
         <section key={g.siteId} aria-label={g.siteName} className="rounded-md border border-line">
-          <h3 className="border-b border-line px-3 py-2 font-medium">
-            {t('seoaio.group', g.siteName, g.domain, g.links.length)}
-          </h3>
+          <h3 className="border-b border-line px-3 py-2 font-medium">{t('seoaio.group', g.siteName, g.domain, g.links.length)}</h3>
           <ul className="max-h-48 divide-y divide-line overflow-y-auto text-[13px]">
             {g.links.map((l) => (
               <li key={`${l.source} ${l.target}`} className="px-3 py-1.5 break-all">

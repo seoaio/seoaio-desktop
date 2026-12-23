@@ -27,16 +27,21 @@ type Input struct {
 }
 
 // List returns all threads: those to answer first, then the latest change first.
-func (s *Service) List(ctx context.Context) ([]Thread, error) { return s.Repo.List(ctx) }
+func (s *Service) List(ctx context.Context, siteID string) ([]Thread, error) {
+	return s.Repo.List(ctx, siteID)
+}
 
 // Save adds or changes a thread. The page itself is not loaded.
-func (s *Service) Save(ctx context.Context, in Input) (Thread, error) {
+func (s *Service) Save(ctx context.Context, siteID string, in Input) (Thread, error) {
 	now := time.Now()
-	t := Thread{ID: store.NewID(), CreatedAt: now}
+	t := Thread{ID: store.NewID(), SiteID: siteID, CreatedAt: now}
 	if in.ID != "" {
 		old, err := s.Repo.Get(ctx, in.ID)
 		if err != nil {
 			return Thread{}, err
+		}
+		if old.SiteID != siteID {
+			return Thread{}, fault.New("talk.not_found") // a thread for another website
 		}
 		t = old
 	}

@@ -1,6 +1,11 @@
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
 import { install } from './mock/install'
+
+// The stand-in waits 150 ms on every call, and the app makes a few in a row before the first
+// page: settings, the account, the workspace. With all files running at once that can pass the
+// usual second.
+configure({ asyncUtilTimeout: 3000 })
 
 beforeEach(() => {
   install({ empty: true })

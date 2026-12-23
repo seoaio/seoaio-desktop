@@ -10,16 +10,8 @@ export function List() {
   return window['go']['bridge']['Websites']['List']();
 }
 
-export function PickLogo(arg1) {
-  return window['go']['bridge']['Websites']['PickLogo'](arg1);
-}
-
 export function Save(arg1) {
   return window['go']['bridge']['Websites']['Save'](arg1);
-}
-
-export function SaveProfile(arg1, arg2) {
-  return window['go']['bridge']['Websites']['SaveProfile'](arg1, arg2);
 }
 
 export function Test(arg1) {

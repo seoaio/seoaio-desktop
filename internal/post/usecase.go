@@ -23,20 +23,25 @@ type Service struct {
 
 const maxTags = 20
 
-// List returns all posts, the latest change first.
-func (s *Service) List(ctx context.Context) ([]Post, error) { return s.Repo.List(ctx) }
+// List returns the posts for one website on SEOAIO, the latest change first.
+func (s *Service) List(ctx context.Context, siteID string) ([]Post, error) {
+	return s.Repo.List(ctx, siteID)
+}
 
 // Get returns one post.
 func (s *Service) Get(ctx context.Context, id string) (Post, error) { return s.Repo.Get(ctx, id) }
 
-// Save stores a post on this computer. Nothing is sent.
-func (s *Service) Save(ctx context.Context, in Input) (Post, error) {
+// Save stores a post for one website on SEOAIO on this computer. Nothing is sent.
+func (s *Service) Save(ctx context.Context, siteID string, in Input) (Post, error) {
 	now := time.Now()
-	p := Post{ID: store.NewID(), CreatedAt: now}
+	p := Post{ID: store.NewID(), SiteID: siteID, CreatedAt: now}
 	if in.ID != "" {
 		old, err := s.Repo.Get(ctx, in.ID)
 		if err != nil {
 			return Post{}, err
+		}
+		if old.SiteID != siteID {
+			return Post{}, fault.New("post.not_found") // a post for another website
 		}
 		p = old
 	}

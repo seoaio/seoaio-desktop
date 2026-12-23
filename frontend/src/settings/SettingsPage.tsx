@@ -2,8 +2,10 @@ import { FolderOpen } from 'lucide-react'
 import { api, type settings } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n } from '../i18n'
+import { AccountsCard } from '../publish/AccountsCard'
 import { PageHead } from '../shell'
 import { Button, Card, CopyButton, FaultNotice, Segments } from '../ui/basics'
+import { UpdateCard } from '../update/Update'
 import { SeoaioCard } from './SeoaioCard'
 
 export function SettingsPage({ settings: s, onChange }: { settings: settings.Settings; onChange: (s: settings.Settings) => void }) {
@@ -45,6 +47,7 @@ export function SettingsPage({ settings: s, onChange }: { settings: settings.Set
           <FaultNotice fault={save.error} />
         </Card>
         <SeoaioCard />
+        <AccountsCard />
         <Card title={t('settings.data')} hint={t('settings.data_text')}>
           <FaultNotice fault={info.error ?? open.error} />
           {info.data && (
@@ -62,12 +65,11 @@ export function SettingsPage({ settings: s, onChange }: { settings: settings.Set
             <li>{t('settings.network_1')}</li>
             <li>{t('settings.network_2')}</li>
             <li>{t('settings.network_seoaio')}</li>
+            <li>{t('settings.network_github')}</li>
             <li>{t('settings.network_3')}</li>
           </ul>
         </Card>
-        <p className="font-mono text-xs text-faint">
-          {t('settings.version')} {info.data?.version}
-        </p>
+        <UpdateCard version={info.data?.version} />
       </div>
     </>
   )

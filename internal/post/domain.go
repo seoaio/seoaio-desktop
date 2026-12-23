@@ -12,7 +12,9 @@ import (
 
 // Post is the content that all versions share. The body is Markdown.
 type Post struct {
-	ID        string    `json:"id"`
+	ID string `json:"id"`
+	// SiteID is the website on SEOAIO that the post is for.
+	SiteID    string    `json:"siteId"`
 	Title     string    `json:"title"`
 	Body      string    `json:"body"`
 	Link      string    `json:"link"`
@@ -96,7 +98,7 @@ type Review struct {
 
 // Repository persists posts and versions.
 type Repository interface {
-	List(ctx context.Context) ([]Post, error)
+	List(ctx context.Context, siteID string) ([]Post, error)
 	Get(ctx context.Context, id string) (Post, error)
 	Save(ctx context.Context, p Post) error
 	Delete(ctx context.Context, id string) error

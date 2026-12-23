@@ -12,7 +12,7 @@ import (
 	"seoaio/desktop/internal/fault"
 )
 
-var header = []string{"name", "url", "category", "country", "language", "price", "note"}
+var header = []string{"name", "url", "category", "country", "language", "price", "note", "kind"}
 
 const (
 	// MaxCSV is the largest file that Import reads.
@@ -47,7 +47,7 @@ func (s *Service) Export(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	for _, d := range own {
-		if err := w.Write([]string{plain(d.Name), d.URL, d.Category, d.Country, d.Language, string(d.Price), plain(d.Note)}); err != nil {
+		if err := w.Write([]string{plain(d.Name), d.URL, d.Category, d.Country, d.Language, string(d.Price), plain(d.Note), string(d.Kind)}); err != nil {
 			return nil, err
 		}
 	}
@@ -117,7 +117,8 @@ func (s *Service) Import(ctx context.Context, data []byte) (Imported, error) {
 			}
 			return ""
 		}
-		in := Input{Name: get("name"), URL: get("url"), Category: strings.ToLower(get("category")), Country: get("country"), Language: get("language"), Price: Price(strings.ToLower(get("price"))), Note: get("note")}
+		in := Input{Name: get("name"), URL: get("url"), Kind: Kind(strings.ToLower(get("kind"))), Category: strings.ToLower(get("category")), Country: get("country"),
+			Language: get("language"), Price: Price(strings.ToLower(get("price"))), Note: get("note")}
 		d, err := s.importOne(ctx, in, builtin)
 		switch {
 		case err == nil && d:

@@ -1,5 +1,6 @@
 import builtin from '../../../internal/directory/directories.json'
-import type { directory, fault, link, post, seoaio, settings, talk, website } from '../api'
+import type { adopt, directory, fault, link, post, seoaio, settings, talk, update, website } from '../api'
+import { publishing, type PublishData } from './publish'
 
 // Stands in for the Go side in a normal browser and in tests. It keeps invented data in
 // memory and reaches nothing. The real rules are in Go and tested there; this copies only
@@ -25,7 +26,7 @@ export interface Mock {
   failNext: (name: string, code: string, ...args: unknown[]) => void
 }
 
-interface Data {
+interface Data extends PublishData {
   websites: website.Website[]
   posts: post.Post[]
   threads: talk.Thread[]
@@ -34,14 +35,76 @@ interface Data {
   marks: Record<string, directory.Mark>
   settings: settings.Settings
   account: seoaio.Account
+  release: update.Release
+  /** The websites of the workspace on SEOAIO, and the one the app works for. */
+  sites: seoaio.Site[]
+  site: string
+  credits: number | null
+  profiles: Record<string, directory.Profile>
+  earlier: adopt.Counts
+  /** Posts SEOAIO wrote for one place. */
+  drafts: seoaio.Draft[]
 }
 
 const signedOut: seoaio.Account = { signedIn: false, server: 'https://seoaio.example', allowLocal: false, workspaceId: '', workspaceName: '', device: '', signedInAt: null }
+const signedIn: seoaio.Account = {
+  signedIn: true,
+  server: 'https://seoaio.example',
+  allowLocal: false,
+  workspaceId: 'ws1',
+  workspaceName: 'Xưởng Đồi Gió',
+  device: 'MacBook của Lan',
+  signedInAt: ago(30),
+}
 
 /** The websites of the workspace on SEOAIO, in the example. */
-const seoaioSites = [{ siteId: 's1', siteName: 'Cà phê Đồi Gió', domain: 'doigio.example' }]
+const workspaceSites: seoaio.Site[] = [
+  { id: 's1', name: 'Cà phê Đồi Gió', domain: 'doigio.example', url: 'https://doigio.example' },
+  { id: 's2', name: 'Blog pha chế', domain: 'blog.phache.example', url: 'https://blog.phache.example' },
+]
 
-const noProfile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
+const nothingEarlier: adopt.Counts = { posts: 0, threads: 0, links: 0, websites: 0 }
+
+/** The newest release on GitHub. "?update=newer" or "?update=required" shows the other cases. */
+const release = (kind: string | null): update.Release => {
+  const newer = kind === 'newer' || kind === 'required'
+  return {
+    current: '1.0.1',
+    latest: newer ? '1.1.0' : '1.0.1',
+    newer,
+    required: kind === 'required',
+    page: 'https://github.com/seoaio/seoaio-desktop/releases/tag/v1.1.0',
+    download: 'https://github.com/seoaio/seoaio-desktop/releases/download/v1.1.0/seoaio-desktop-macos.zip',
+    notes: newer ? `Đăng nhập SEOAIO trước khi dùng.${kind === 'required' ? ' [bắt buộc]' : ''}\n- Danh bạ 690 nơi đặt link\n- Báo khi có bản mới` : '',
+    published: newer ? '2026-12-23T08:00:00Z' : '0001-01-01T00:00:00Z',
+  }
+}
+
+/** What Go fills in for the fields that the catalog file leaves out. */
+const catalogDefaults: directory.Directory = {
+  id: '',
+  name: '',
+  url: '',
+  home: '',
+  kind: 'directory',
+  category: 'general',
+  country: 'INT',
+  language: 'en',
+  price: 'unknown',
+  format: 'plain',
+  maxLength: 0,
+  rules: '',
+  topics: [],
+  priority: 0,
+  publisher: '',
+  unverified: false,
+  note: '',
+  own: false,
+  source: '',
+  checked: '',
+}
+
+const noProfile: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
 
 export const site = (id: string, part: Partial<website.Website> = {}): website.Website => ({
   id,
@@ -52,36 +115,61 @@ export const site = (id: string, part: Partial<website.Website> = {}): website.W
   passwordSet: true,
   postUrl: '',
   allowLocal: false,
-  profile: noProfile,
   createdAt: ago(900),
   ...part,
 })
 
-const empty = (): Data => ({ websites: [], posts: [], threads: [], links: [], own: [], marks: {}, settings: { language: 'vi', theme: 'light' }, account: signedOut })
+const empty = (): Data => ({
+  websites: [],
+  posts: [],
+  threads: [],
+  links: [],
+  own: [],
+  marks: {},
+  settings: { language: 'vi', theme: 'light' },
+  account: signedIn,
+  release: release(null),
+  sites: workspaceSites.slice(0, 1),
+  site: 's1',
+  credits: 0,
+  profiles: {},
+  earlier: nothingEarlier,
+  drafts: [],
+  accounts: [],
+  publications: [],
+})
 
 const example = (): Data => ({
-  account: signedOut,
+  account: signedIn,
+  release: release(new URLSearchParams(location.search).get('update')),
+  sites: workspaceSites,
+  site: 's1',
+  credits: 1250,
+  profiles: {
+    s1: {
+      short: 'Cà phê rang mộc từ Cầu Đất, giao toàn quốc trong 48 giờ.',
+      long: 'Đồi Gió là xưởng rang nhỏ ở Đà Lạt. Chúng tôi mua hạt trực tiếp từ mười hai hộ trồng cà phê ở Cầu Đất, rang theo từng đơn và ghi rõ ngày rang trên mỗi gói.',
+      category: 'Thực phẩm và đồ uống',
+      email: 'lienhe@doigio.example',
+      phone: '0263 000 0000',
+      address: '12 đường Ví Dụ, Đà Lạt',
+      logoPath: '',
+    },
+  },
+  earlier: nothingEarlier,
+  drafts: [],
+  accounts: [],
+  publications: [],
   settings: { language: (new URLSearchParams(location.search).get('lang') ?? 'vi') as 'vi', theme: (new URLSearchParams(location.search).get('theme') ?? 'light') as 'light' },
   websites: [
-    site('w1', {
-      name: 'Cà phê Đồi Gió',
-      url: 'https://doigio.example',
-      profile: {
-        short: 'Cà phê rang mộc từ Cầu Đất, giao toàn quốc trong 48 giờ.',
-        long: 'Đồi Gió là xưởng rang nhỏ ở Đà Lạt. Chúng tôi mua hạt trực tiếp từ mười hai hộ trồng cà phê ở Cầu Đất, rang theo từng đơn và ghi rõ ngày rang trên mỗi gói.',
-        category: 'Thực phẩm và đồ uống',
-        email: 'lienhe@doigio.example',
-        phone: '0263 000 0000',
-        address: '12 đường Ví Dụ, Đà Lạt',
-        logoPath: '',
-      },
-    }),
+    site('w1', { name: 'Cà phê Đồi Gió', url: 'https://doigio.example' }),
     site('w2', { name: 'Blog pha chế', url: 'https://blog.phache.example' }),
     site('w3', { name: 'Trang Blogspot', url: 'https://doigio-ghichep.example', kind: 'other', username: '', passwordSet: false, postUrl: 'https://www.blogger.com/' }),
   ],
   posts: [
     {
       id: 'p1',
+      siteId: 's1',
       title: 'Pha V60 tại nhà: tỉ lệ, nhiệt độ và ba lỗi hay gặp',
       body: 'Một công thức dễ nhớ là **15 g cà phê cho 250 g nước**, ở 92 độ.\n\n## Ba lỗi hay gặp\n\n- Xay quá mịn nên nước chảy chậm và cà phê bị đắng.\n- Rót một lần cho nhanh.\n- Dùng hạt vừa rang hôm qua.',
       link: 'https://doigio.example/pha-v60',
@@ -102,11 +190,23 @@ const example = (): Data => ({
       createdAt: ago(40),
       updatedAt: ago(20),
     },
-    { id: 'p2', title: 'Chọn máy xay tay dưới hai triệu đồng', body: 'Nội dung.', link: '', linkText: '', tags: [], versions: [], createdAt: ago(200), updatedAt: ago(190) },
+    {
+      id: 'p2',
+      siteId: 's1',
+      title: 'Chọn máy xay tay dưới hai triệu đồng',
+      body: 'Nội dung.',
+      link: '',
+      linkText: '',
+      tags: [],
+      versions: [],
+      createdAt: ago(200),
+      updatedAt: ago(190),
+    },
   ],
   threads: [
     {
       id: 't1',
+      siteId: 's1',
       url: 'https://voz.vn/t/xin-tu-van-may-pha-ca-phe-duoi-5-trieu.1/',
       title: 'Xin tư vấn máy pha cà phê dưới 5 triệu',
       keyword: 'máy pha cà phê',
@@ -117,6 +217,7 @@ const example = (): Data => ({
     },
     {
       id: 't2',
+      siteId: 's1',
       url: 'https://www.reddit.com/r/Coffee/comments/example',
       title: 'Is Cầu Đất arabica worth trying?',
       keyword: 'Vietnam arabica',
@@ -127,6 +228,7 @@ const example = (): Data => ({
     },
     {
       id: 't3',
+      siteId: 's1',
       url: 'https://tinhte.vn/thread/example',
       title: 'Bảo quản hạt cà phê sau khi mở gói',
       keyword: 'bảo quản cà phê',
@@ -139,6 +241,7 @@ const example = (): Data => ({
   links: [
     {
       id: 'l1',
+      siteId: 's1',
       source: 'https://amthuc.example/xuong-rang-da-lat',
       target: 'https://doigio.example/',
       note: 'Bài phỏng vấn',
@@ -152,6 +255,7 @@ const example = (): Data => ({
     },
     {
       id: 'l2',
+      siteId: 's1',
       source: 'https://diendan.example/threads/pha-v60.88/',
       target: 'https://doigio.example/pha-v60',
       note: '',
@@ -165,6 +269,7 @@ const example = (): Data => ({
     },
     {
       id: 'l3',
+      siteId: 's1',
       source: 'https://danhba.example/ca-phe/doi-gio',
       target: 'https://doigio.example/',
       note: '',
@@ -178,6 +283,7 @@ const example = (): Data => ({
     },
     {
       id: 'l4',
+      siteId: 's1',
       source: 'https://tapchi.example/2026/09/qua-tang',
       target: 'https://doigio.example/qua-tang',
       note: '',
@@ -191,6 +297,7 @@ const example = (): Data => ({
     },
     {
       id: 'l5',
+      siteId: 's1',
       source: 'https://moi.example/gioi-thieu',
       target: 'https://doigio.example/',
       note: '',
@@ -205,6 +312,7 @@ const example = (): Data => ({
   ],
   own: [
     {
+      ...catalogDefaults,
       id: 'own1',
       name: 'Hội cà phê đặc sản',
       url: 'https://hoicaphe.example/hoi-vien',
@@ -226,11 +334,22 @@ const example = (): Data => ({
 
 const blankVersion = (websiteId: string, intro: string): post.Version => ({ websiteId, intro, state: 'open', remoteUrl: '', sentAs: '', sentAt: null })
 
-export function install({ empty: isEmpty = false } = {}): Mock {
+/**
+ * Installs the stand-in. signedOut starts at the sign-in screen, as "?signin" does in the
+ * browser; "?sites=0" shows a workspace without websites.
+ */
+export function install({ empty: isEmpty = false, signedOut: out = false } = {}): Mock {
   const data = isEmpty ? empty() : example()
+  const query = new URLSearchParams(location.search)
+  if (out || query.has('signin')) {
+    data.account = signedOut
+    data.site = ''
+  }
+  if (query.get('sites') === '0') data.sites = []
   const delay = isEmpty ? 0 : 150
   let count = 0
   let token = ''
+  let draftToken = ''
   const id = () => `new${++count}`
   const now = () => new Date().toISOString()
   const find = <T extends { id: string }>(list: T[], key: string, code: string): T => list.find((x) => x.id === key) ?? fail(code)
@@ -245,6 +364,57 @@ export function install({ empty: isEmpty = false } = {}): Mock {
       list.findIndex((x) => x.id === key),
       1,
     )
+  const places = () => [...data.own, ...(builtin as Partial<directory.Directory>[]).map((d): directory.Directory => ({ ...catalogDefaults, ...d, own: false }))]
+  /** What SEOAIO would be asked, with the price it would answer: the same sums as on the server. */
+  const order = (directoryId: string, postId: string, instruction: string) => {
+    const site = here()
+    const place = places().find((d) => d.id === directoryId) ?? fail('directory.not_found')
+    const p = find(data.posts, postId, 'post.not_found')
+    if (p.siteId !== site) fail('post.not_found')
+    if (!p.body.trim()) fail('draft.empty_post')
+    const suits = { directory: 1500, launch: 2000, qa: 2500, community: 3000, forum: 3000, blog: 12000 }[place.kind]
+    const size = Math.min(Math.max([...p.body].length, 600), suits, place.maxLength || Infinity)
+    const limit = (place.maxLength > 0 ? Math.min(place.maxLength, 12000) : Math.floor((size * 3) / 2)) + 300
+    const o: seoaio.Order = {
+      server: data.account.server,
+      workspaceId: data.account.workspaceId,
+      siteId: site,
+      directoryId,
+      postId,
+      place: {
+        name: place.name,
+        url: place.url,
+        kind: place.kind,
+        format: place.format,
+        language: place.language,
+        rules: place.rules,
+        topics: place.topics,
+        maxLength: place.maxLength,
+      },
+      post: { title: p.title, body: p.body.trim(), link: p.link, linkText: p.linkText, tags: p.tags },
+      instruction: instruction.trim(),
+    }
+    return { o, price: { expected: size + [...p.title].length, hold: limit } }
+  }
+  /** An invented answer of the AI, in the language and the format of the place. */
+  const written = (o: seoaio.Order) => {
+    const vi = o.place.language === 'vi'
+    const paragraphs = vi
+      ? [
+          `Mình chia sẻ lại kinh nghiệm từ bài "${o.post.title}" cho ai đang tìm hiểu.`,
+          'Điều quan trọng nhất là tỉ lệ cà phê và nước, rồi mới đến dụng cụ. Bạn đã thử cách nào rồi?',
+        ]
+      : [`Notes from "${o.post.title}" for anyone looking into it.`, 'The ratio of coffee to water matters more than the gear. What has worked for you?']
+    const link = o.post.link || data.sites.find((x) => x.id === o.siteId)?.url || ''
+    const body =
+      o.place.format === 'html'
+        ? paragraphs.map((x) => `<p>${x}</p>`).join('\n') + `\n<p><a href="${link}">${o.post.linkText || link}</a></p>`
+        : o.place.format === 'markdown'
+          ? `${paragraphs.join('\n\n')}\n\n[${o.post.linkText || link}](${link})`
+          : `${paragraphs.join('\n\n')}\n\n${link}`
+    const characters = [...(o.place.format === 'html' ? body.replace(/<[^>]+>/g, '') : body)].length
+    return { title: o.post.title, body, characters }
+  }
   const compose = (p: post.Post, intro: string) => [intro, p.body, p.link && !p.body.includes(p.link) ? `[${p.linkText || p.link}](<${p.link}>)` : ''].filter(Boolean).join('\n\n')
   const html = (text: string) =>
     text
@@ -273,6 +443,8 @@ export function install({ empty: isEmpty = false } = {}): Mock {
     const v = find(data.posts, postId, 'post.not_found').versions.find((x) => x.websiteId === websiteId)
     return v ?? fail('post.website_not_chosen')
   }
+  /** The website the app works for; nothing else can be reached without one. */
+  const here = () => (data.account.signedIn && data.site) || fail(data.account.signedIn ? 'seoaio.no_site' : 'seoaio.not_signed_in')
   const changeVersion = (postId: string, v: post.Version) => {
     const p = find(data.posts, postId, 'post.not_found')
     put(data.posts, { ...p, versions: p.versions.map((x) => (x.websiteId === v.websiteId ? v : x)) })
@@ -281,7 +453,8 @@ export function install({ empty: isEmpty = false } = {}): Mock {
 
   const parts: Record<string, Record<string, (...args: never[]) => unknown>> = {
     App: {
-      Info: () => ({ version: '1.0.0', dataDir: '/Users/ban/Library/Application Support/SEOAIO' }),
+      Info: () => ({ version: data.release.current, dataDir: '/Users/ban/Library/Application Support/SEOAIO' }),
+      CheckUpdate: () => data.release,
       Settings: () => data.settings,
       SaveSettings: (s: settings.Settings) => void (data.settings = s),
       Open: () => undefined,
@@ -303,19 +476,18 @@ export function install({ empty: isEmpty = false } = {}): Mock {
           passwordSet: !!password || !!old?.passwordSet,
         })
       },
-      SaveProfile: (key: string, profile: website.Profile) => void put(data.websites, { ...find(data.websites, key, 'website.not_found'), profile }),
       Delete: (key: string) => drop(data.websites, key),
       Test: () => ({ name: 'Biên tập viên', canPublish: true }),
-      PickLogo: () => '/Users/ban/Pictures/logo.png',
     },
     Posts: {
-      List: () => data.posts,
+      List: () => data.posts.filter((p) => p.siteId === here()),
       Save: (p: post.Input) => {
         if (!p.title.trim()) fail('post.needs_title')
         const old = data.posts.find((x) => x.id === p.id)
         return put(data.posts, {
           ...p,
           id: p.id || id(),
+          siteId: old?.siteId ?? here(),
           tags: p.tags.map((x) => x.trim()).filter(Boolean),
           versions: p.versions.map((v) => ({ ...(old?.versions.find((x) => x.websiteId === v.websiteId) ?? blankVersion(v.websiteId, '')), intro: v.intro })),
           createdAt: old?.createdAt ?? now(),
@@ -379,23 +551,29 @@ export function install({ empty: isEmpty = false } = {}): Mock {
           ['questions', 'Bing', `${q.keyword} ("có ai" OR "nên mua")`],
           ['inside', 'Quora', q.keyword],
         ].map(([name = '', place = '', query = ''], i) => ({ name, place, query, url: `https://search.example/${i}?q=${encodeURIComponent(query)}` })),
-      List: () => data.threads,
+      List: () => data.threads.filter((x) => x.siteId === here()),
       Save: (x: talk.Input) => {
         if (!x.url.trim()) fail('address.invalid')
         const old = data.threads.find((o) => o.id === x.id)
-        return put(data.threads, { ...x, id: x.id || id(), title: x.title || x.url, createdAt: old?.createdAt ?? now(), updatedAt: now() })
+        return put(data.threads, { ...x, id: x.id || id(), siteId: here(), title: x.title || x.url, createdAt: old?.createdAt ?? now(), updatedAt: now() })
       },
       Delete: (key: string) => drop(data.threads, key),
     },
     Directories: {
-      List: (websiteId: string) =>
-        [...data.own, ...(builtin as Omit<directory.Directory, 'own' | 'note'>[]).map((d) => ({ ...d, own: false, note: '' }))].map((d) => ({
+      List: () =>
+        places().map((d) => ({
           ...d,
-          mark: data.marks[`${websiteId}/${d.id}`] ?? { state: 'to_do', day: '', note: '' },
+          mark: data.marks[`${here()}/${d.id}`] ?? { state: 'to_do', day: '', note: '' },
         })),
-      Save: (d: directory.Input) => put(data.own, { ...d, id: d.id || id(), name: d.name || new URL(d.url).host, own: true, checked: '' }),
+      Save: (d: directory.Input) => put(data.own, { ...catalogDefaults, ...d, kind: d.kind || 'directory', id: d.id || id(), name: d.name || new URL(d.url).host, own: true }),
       Delete: (key: string) => drop(data.own, key),
-      SaveMark: (websiteId: string, key: string, mark: directory.Mark) => void (data.marks[`${websiteId}/${key}`] = mark),
+      SaveMark: (key: string, mark: directory.Mark) => void (data.marks[`${here()}/${key}`] = mark),
+      Profile: () => data.profiles[here()] ?? noProfile,
+      SaveProfile: (p: directory.Profile) => {
+        if (p.short.length > 500) fail('profile.short_too_long', 500)
+        data.profiles[here()] = p
+      },
+      PickLogo: () => '/Users/ban/Pictures/logo.png',
       Import: () => ({ added: 12, known: 3, skipped: [{ line: 7, problem: { code: 'address.invalid', args: [] } }] }),
       Export: () => '/Users/ban/Documents/seoaio-directory.csv',
     },
@@ -404,37 +582,140 @@ export function install({ empty: isEmpty = false } = {}): Mock {
       SignIn: async (server: string, allowLocal: boolean) => {
         if (!server.startsWith('https://') && !allowLocal) fail('seoaio.needs_https')
         await wait(delay * 4) // the person agrees in the browser
-        data.account = { signedIn: true, server, allowLocal, workspaceId: 'ws1', workspaceName: 'Xưởng Đồi Gió', device: 'MacBook của Lan', signedInAt: now() }
+        data.account = { ...signedIn, server, allowLocal, signedInAt: now() }
+        data.site = ''
         return data.account
       },
       CancelSignIn: () => undefined,
+      Overview: (): seoaio.Overview => {
+        if (!data.account.signedIn) fail('seoaio.not_signed_in')
+        if (!data.sites.some((s) => s.id === data.site)) data.site = data.sites.length === 1 ? (data.sites[0]?.id ?? '') : ''
+        const chosen = data.sites.find((s) => s.id === data.site)
+        return {
+          account: data.account,
+          sites: data.sites,
+          site: chosen ?? null,
+          credits: data.credits,
+          problem: data.credits === null ? 'seoaio.unreachable' : '',
+          earlier: data.earlier,
+        }
+      },
+      ChooseSite: (key: string) => {
+        const chosen = data.sites.find((s) => s.id === key) ?? fail('seoaio.unknown_site')
+        data.site = chosen.id
+        return chosen
+      },
+      Adopt: (): adopt.Counts => {
+        const moved = data.earlier
+        data.earlier = nothingEarlier
+        return moved
+      },
       ReviewLinks: (): seoaio.Review => {
         if (!data.account.signedIn) fail('seoaio.not_signed_in')
-        const groups = seoaioSites
+        const mine = data.links.filter((l) => l.siteId === here())
+        const groups = data.sites
           .map((site) => ({
-            ...site,
-            links: data.links.filter((l) => new URL(l.target).hostname.replace(/^www\./, '') === site.domain).map(({ source, target, note }) => ({ source, target, note })),
+            siteId: site.id,
+            siteName: site.name,
+            domain: site.domain,
+            links: mine.filter((l) => new URL(l.target).hostname.replace(/^www\./, '') === site.domain).map(({ source, target, note }) => ({ source, target, note })),
           }))
           .filter((g) => g.links.length > 0)
         const sent = groups.reduce((n, g) => n + g.links.length, 0)
         token = id()
-        return { token, workspace: data.account.workspaceName, batch: { server: data.account.server, workspaceId: data.account.workspaceId, groups }, skipped: data.links.length - sent }
+        return { token, workspace: data.account.workspaceName, batch: { server: data.account.server, workspaceId: data.account.workspaceId, groups }, skipped: mine.length - sent }
       },
       SendLinks: (key: string): seoaio.Sent => {
         if (key !== token) fail('confirm.missing')
         token = ''
-        const total = data.links.filter((l) => seoaioSites.some((s) => new URL(l.target).hostname === s.domain)).length
+        const total = data.links.filter((l) => l.siteId === here() && data.sites.some((s) => new URL(l.target).hostname === s.domain)).length
         return { added: total, known: 0 }
+      },
+      ReviewDraft: (directoryId: string, postId: string, instruction: string): seoaio.DraftReview => {
+        const { o, price } = order(directoryId, postId, instruction)
+        draftToken = id()
+        return { token: draftToken, order: o, price }
+      },
+      WriteDraft: async (key: string, directoryId: string, postId: string, instruction: string): Promise<seoaio.Draft> => {
+        const { o } = order(directoryId, postId, instruction)
+        const earlier = data.drafts.find((d) => d.siteId === o.siteId && d.directoryId === directoryId && d.postId === postId)
+        if (earlier?.state === 'writing') fail('draft.writing')
+        if (key !== draftToken) fail('confirm.missing')
+        draftToken = ''
+        await wait(delay * 6) // SEOAIO writes
+        const w = written(o)
+        const credits = [...w.title].length + [...w.body].length
+        if (data.credits !== null) data.credits -= credits
+        const d: seoaio.Draft = {
+          siteId: o.siteId,
+          directoryId,
+          postId,
+          postTitle: o.post.title,
+          taskId: id(),
+          state: 'done',
+          ...w,
+          format: o.place.format as seoaio.Draft['format'],
+          maxLength: o.place.maxLength,
+          credits,
+          problem: '',
+          updatedAt: now(),
+        }
+        data.drafts = [d, ...data.drafts.filter((x) => x !== earlier)]
+        return d
+      },
+      WaitDraft: (directoryId: string, postId: string) =>
+        data.drafts.find((d) => d.siteId === here() && d.directoryId === directoryId && d.postId === postId) ?? fail('draft.not_found'),
+      Drafts: (directoryId: string) =>
+        data.drafts
+          .filter((d) => d.siteId === here() && d.directoryId === directoryId && data.posts.some((p) => p.id === d.postId))
+          .map((d) => ({ ...d, postTitle: data.posts.find((p) => p.id === d.postId)?.title ?? d.postTitle })),
+      EditDraft: (directoryId: string, postId: string, title: string, body: string) => {
+        const d = data.drafts.find((x) => x.siteId === here() && x.directoryId === directoryId && x.postId === postId) ?? fail('draft.not_found')
+        if (d.state !== 'done') fail('draft.not_ready')
+        if (!body.trim()) fail('draft.empty')
+        Object.assign(d, { title: title.trim(), body: body.trim(), characters: [...(d.format === 'html' ? body.replace(/<[^>]+>/g, '') : body.trim())].length, updatedAt: now() })
+        return d
+      },
+      OwnDraft: (directoryId: string, postId: string): seoaio.Draft => {
+        const place = places().find((d) => d.id === directoryId) ?? fail('directory.not_found')
+        const p = find(data.posts, postId, 'post.not_found')
+        if (p.siteId !== here()) fail('post.not_found')
+        const earlier = data.drafts.find((x) => x.siteId === here() && x.directoryId === directoryId && x.postId === postId)
+        if (earlier && earlier.state !== 'failed') fail('draft.exists')
+        if (!p.body.trim()) fail('draft.empty_post')
+        const text = compose(p, '')
+        const body = place.format === 'html' ? html(text) : place.format === 'plain' ? text.replace(/\[(.+?)\]\(<(.+?)>\)/g, '$1 ($2)').replace(/\*\*/g, '') : text
+        const d: seoaio.Draft = {
+          siteId: here(),
+          directoryId,
+          postId,
+          postTitle: p.title,
+          taskId: '',
+          state: 'done',
+          title: p.title,
+          body,
+          format: place.format as seoaio.Draft['format'],
+          characters: [...(place.format === 'html' ? body.replace(/<[^>]+>/g, '') : body)].length,
+          maxLength: place.maxLength,
+          credits: 0,
+          problem: '',
+          updatedAt: now(),
+        }
+        data.drafts = [d, ...data.drafts.filter((x) => x !== earlier)]
+        return d
       },
       SignOut: () => {
         data.account = { ...signedOut, server: data.account.server, allowLocal: data.account.allowLocal }
+        data.site = ''
         return { everywhere: true }
       },
     },
+    Publish: publishing({ data, fail, here, id, now, places, wait, delay }),
     Links: {
-      List: () => data.links,
+      List: () => data.links.filter((l) => l.siteId === here()),
       Add: (list: link.NewLink[]) => {
-        for (const n of list) put(data.links, { ...n, id: id(), anchor: '', state: 'waiting', misses: 0, problem: '', checkedAt: null, lostAt: null, createdAt: now() })
+        for (const n of list)
+          put(data.links, { ...n, id: id(), siteId: here(), anchor: '', state: 'waiting', misses: 0, problem: '', checkedAt: null, lostAt: null, createdAt: now() })
         return { added: list.length, known: 0 }
       },
       Check: (key: string) => put(data.links, { ...find(data.links, key, 'link.not_found'), checkedAt: now(), state: 'dofollow', misses: 0, problem: '', anchor: 'link' }),

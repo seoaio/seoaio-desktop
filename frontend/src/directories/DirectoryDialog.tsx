@@ -5,7 +5,24 @@ import { useI18n } from '../i18n'
 import { Button, FaultNotice, Select, TextArea, TextField } from '../ui/basics'
 import { Dialog } from '../ui/dialogs'
 
-export const categories = ['general', 'startup', 'software', 'ai', 'open_source', 'local', 'b2b', 'registry', 'reviews', 'design', 'blog', 'classifieds', 'industry'] as const
+export const categories = [
+  'general',
+  'startup',
+  'software',
+  'ai',
+  'tech',
+  'marketing',
+  'open_source',
+  'local',
+  'b2b',
+  'registry',
+  'reviews',
+  'design',
+  'blog',
+  'classifieds',
+  'industry',
+] as const
+export const kinds = ['directory', 'launch', 'blog', 'community', 'forum', 'qa'] as const
 // The usual ones. A CSV file may hold every other two-letter code.
 const countries = ['INT', 'VN', 'US', 'GB', 'AU', 'CA', 'SG', 'JP', 'KR', 'TH', 'IN', 'DE', 'FR']
 const languages = ['vi', 'en', 'ja', 'ko', 'zh', 'th', 'de', 'fr', 'es']
@@ -18,6 +35,7 @@ export function DirectoryDialog({ entry, onClose, onSaved }: { entry: directory.
     id: entry?.id ?? '',
     name: entry?.name ?? '',
     url: entry?.url ?? '',
+    kind: entry?.kind ?? 'directory',
     category: entry?.category ?? 'general',
     country: entry?.country ?? 'VN',
     language: entry?.language ?? 'vi',
@@ -41,6 +59,13 @@ export function DirectoryDialog({ entry, onClose, onSaved }: { entry: directory.
         <TextField data-first label={t('dirs.url')} inputMode="url" placeholder="https://" value={form.url} onChange={(e) => set({ url: e.target.value })} />
         <TextField label={t('dirs.name')} optional value={form.name} onChange={(e) => set({ name: e.target.value })} />
         <div className="grid gap-4 sm:grid-cols-2">
+          <Select label={t('dirs.kind')} value={form.kind} onChange={(e) => set({ kind: e.target.value as directory.Input['kind'] })}>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {t(`dirs.kind.${k}`)}
+              </option>
+            ))}
+          </Select>
           <Select label={t('dirs.category')} value={form.category} onChange={(e) => set({ category: e.target.value })}>
             {categories.map((c) => (
               <option key={c} value={c}>

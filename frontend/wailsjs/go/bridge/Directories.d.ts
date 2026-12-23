@@ -8,8 +8,14 @@ export function Export(arg1:string):Promise<string>;
 
 export function Import(arg1:string):Promise<directory.Imported>;
 
-export function List(arg1:string):Promise<Array<directory.Entry>>;
+export function List():Promise<Array<directory.Entry>>;
+
+export function PickLogo(arg1:string):Promise<string>;
+
+export function Profile():Promise<directory.Profile>;
 
 export function Save(arg1:directory.Input):Promise<directory.Directory>;
 
-export function SaveMark(arg1:string,arg2:string,arg3:directory.Mark):Promise<void>;
+export function SaveMark(arg1:string,arg2:directory.Mark):Promise<void>;
+
+export function SaveProfile(arg1:directory.Profile):Promise<void>;

@@ -19,7 +19,9 @@ const (
 
 // Thread is a conversation somewhere on the web, with the reply the person is writing.
 type Thread struct {
-	ID        string    `json:"id"`
+	ID string `json:"id"`
+	// SiteID is the website on SEOAIO that the conversation matters for.
+	SiteID    string    `json:"siteId"`
 	URL       string    `json:"url"`
 	Title     string    `json:"title"`
 	Keyword   string    `json:"keyword"`
@@ -51,7 +53,7 @@ type Search struct {
 
 // Repository persists threads.
 type Repository interface {
-	List(ctx context.Context) ([]Thread, error)
+	List(ctx context.Context, siteID string) ([]Thread, error)
 	Get(ctx context.Context, id string) (Thread, error)
 	Save(ctx context.Context, t Thread) error
 	Delete(ctx context.Context, id string) error

@@ -14,14 +14,26 @@ export function Import(arg1) {
   return window['go']['bridge']['Directories']['Import'](arg1);
 }
 
-export function List(arg1) {
-  return window['go']['bridge']['Directories']['List'](arg1);
+export function List() {
+  return window['go']['bridge']['Directories']['List']();
+}
+
+export function PickLogo(arg1) {
+  return window['go']['bridge']['Directories']['PickLogo'](arg1);
+}
+
+export function Profile() {
+  return window['go']['bridge']['Directories']['Profile']();
 }
 
 export function Save(arg1) {
   return window['go']['bridge']['Directories']['Save'](arg1);
 }
 
-export function SaveMark(arg1, arg2, arg3) {
-  return window['go']['bridge']['Directories']['SaveMark'](arg1, arg2, arg3);
+export function SaveMark(arg1, arg2) {
+  return window['go']['bridge']['Directories']['SaveMark'](arg1, arg2);
+}
+
+export function SaveProfile(arg1) {
+  return window['go']['bridge']['Directories']['SaveProfile'](arg1);
 }

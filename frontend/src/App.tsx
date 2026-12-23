@@ -1,5 +1,6 @@
 import { FolderTree, Globe, Link2, Lock, MessagesSquare, PenLine, Settings as Gear, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AccountGate, EarlierNotice, useAccount, WorkspaceBar } from './account/Account'
 import { api, type settings } from './api'
 import { DirectoriesPage } from './directories/DirectoriesPage'
 import { useLoad } from './hooks'
@@ -11,6 +12,7 @@ import { ShellContext, type Part, type Shell } from './shell'
 import { TalksPage } from './talks/TalksPage'
 import { FaultNotice, Loading } from './ui/basics'
 import { Ask } from './ui/dialogs'
+import { UpdateBanner, UpdateGate, UpdateProvider } from './update/Update'
 import { WebsitesPage } from './websites/WebsitesPage'
 
 const parts: { part: Part; name: MessageKey; icon: LucideIcon }[] = [
@@ -46,13 +48,19 @@ export function App() {
   if (!current) return <div className="p-8">{error ? <FaultNotice fault={error} retry={() => void reload()} /> : <Loading />}</div>
   return (
     <I18nProvider language={current.language}>
-      <Frame settings={current} onSettings={setChosen} />
+      <UpdateProvider>
+        <AccountGate>
+          <Frame settings={current} onSettings={setChosen} />
+        </AccountGate>
+        <UpdateGate />
+      </UpdateProvider>
     </I18nProvider>
   )
 }
 
 function Frame({ settings, onSettings }: { settings: settings.Settings; onSettings: (s: settings.Settings) => void }) {
   const { t } = useI18n()
+  const { site, generation } = useAccount()
   const [part, setPart] = useState<Part>('posts')
   const [waiting, setWaiting] = useState<() => void>()
   const unsaved = useRef(false)
@@ -110,9 +118,10 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
     <ShellContext value={shell}>
       <div className="flex h-full">
         <div className="flex w-60 shrink-0 flex-col border-r border-line bg-plane px-3 py-5">
-          <p className="mb-6 px-2.5 text-[15px] font-bold tracking-tight">
+          <p className="mb-5 px-2.5 text-[15px] font-bold tracking-tight">
             SEOAIO <span className="label-mono ml-1 font-normal text-faint">Desktop</span>
           </p>
+          <WorkspaceBar leave={leave} />
           <nav aria-label={t('app.nav')}>
             <p className="label-mono mb-1.5 px-2.5 text-faint">{t('nav.work')}</p>
             <ul className="mb-5 space-y-0.5">{parts.slice(0, 4).map(entry)}</ul>
@@ -126,12 +135,17 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
         </div>
         <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl p-8">
-            {part === 'posts' && <PostsPage />}
-            {part === 'talks' && <TalksPage />}
-            {part === 'directories' && <DirectoriesPage />}
-            {part === 'links' && <LinksPage />}
-            {part === 'websites' && <WebsitesPage />}
-            {part === 'settings' && <SettingsPage settings={settings} onChange={onSettings} />}
+            <UpdateBanner />
+            <EarlierNotice key={site.id} />
+            {/* Another website, or data moved to it: every part loads again. */}
+            <div key={`${site.id}:${generation}`}>
+              {part === 'posts' && <PostsPage />}
+              {part === 'talks' && <TalksPage />}
+              {part === 'directories' && <DirectoriesPage />}
+              {part === 'links' && <LinksPage />}
+              {part === 'websites' && <WebsitesPage />}
+              {part === 'settings' && <SettingsPage settings={settings} onChange={onSettings} />}
+            </div>
           </div>
         </main>
       </div>

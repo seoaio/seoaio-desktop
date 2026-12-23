@@ -6,10 +6,6 @@ export function Delete(arg1:string):Promise<void>;
 
 export function List():Promise<Array<website.Website>>;
 
-export function PickLogo(arg1:string):Promise<string>;
-
 export function Save(arg1:website.Input):Promise<website.Website>;
-
-export function SaveProfile(arg1:string,arg2:website.Profile):Promise<void>;
 
 export function Test(arg1:string):Promise<website.Account>;

@@ -69,6 +69,18 @@ function npmPackages() {
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Data of others in the app: the catalog of places in internal/directory/directories.json. */
+function dataSets() {
+  return [
+    {
+      name: "backlink-launchpad site catalog by Wriai, https://github.com/BoxiBoxi/backlink-launchpad",
+      version: "downloaded 2026-12-23",
+      license: "MIT",
+      texts: texts(path.join(root, "internal", "directory", "third_party", "backlink-launchpad")),
+    },
+  ];
+}
+
 function section({ name, version, license, texts: found }) {
   if (found.length === 0) throw new Error(`${name} ${version}: no license file found`);
   const head = `## ${name} ${version}${license ? ` (${license})` : ""}`;
@@ -77,12 +89,14 @@ function section({ name, version, license, texts: found }) {
 
 const notices = [
   "# Third-party notices",
-  "SEOAIO Desktop contains the following software of other authors. Their licenses follow. " +
+  "SEOAIO Desktop contains the following software and data of other authors. Their licenses follow. " +
     "This file is written by `node scripts/notices.mjs`.",
   "# Go",
   ...goModules().map(section),
   "# npm",
   ...npmPackages().map(section),
+  "# Data",
+  ...dataSets().map(section),
 ].join("\n\n") + "\n";
 
 if (process.argv.includes("--check")) {

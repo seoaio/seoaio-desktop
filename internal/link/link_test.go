@@ -16,6 +16,9 @@ import (
 	"seoaio/desktop/internal/store/storetest"
 )
 
+// here and there are websites on SEOAIO.
+const here, there = "site-1", "site-2"
+
 type sites []string
 
 func (s sites) LocalHosts(context.Context) ([]string, error) { return s, nil }
@@ -59,10 +62,10 @@ func status(n int) http.HandlerFunc {
 
 func add(t *testing.T, s *Service, source string) string {
 	t.Helper()
-	got, err := s.Add(t.Context(), []NewLink{{Source: source, Target: target}})
+	got, err := s.Add(t.Context(), here, []NewLink{{Source: source, Target: target}})
 	require.NoError(t, err)
 	require.Equal(t, 1, got.Added)
-	all, err := s.List(t.Context())
+	all, err := s.List(t.Context(), here)
 	require.NoError(t, err)
 	return all[0].ID
 }
@@ -205,7 +208,7 @@ func TestTwoClicksAreNotTwoMisses(t *testing.T) {
 	check(t, s, now, id)
 	_, err := s.Check(t.Context(), id)
 	require.Equal(t, "link.checked_just_now", fault.CodeOf(err))
-	n, err := s.CheckAll(t.Context(), func(int, int) {})
+	n, err := s.CheckAll(t.Context(), here, func(int, int) {})
 	require.NoError(t, err)
 	require.Zero(t, n)
 }
@@ -216,17 +219,17 @@ func TestCheckAll(t *testing.T) {
 	for _, p := range strings.Fields("a b c d e f g h i") {
 		in = append(in, NewLink{Source: w.URL + "/" + p, Target: target})
 	}
-	_, err := s.Add(t.Context(), in)
+	_, err := s.Add(t.Context(), here, in)
 	require.NoError(t, err)
 	last := 0
-	n, err := s.CheckAll(t.Context(), func(done, total int) {
+	n, err := s.CheckAll(t.Context(), here, func(done, total int) {
 		require.Equal(t, last+1, done)
 		require.Equal(t, len(in), total)
 		last = done
 	})
 	require.NoError(t, err)
 	require.Equal(t, len(in), n)
-	all, err := s.List(t.Context())
+	all, err := s.List(t.Context(), here)
 	require.NoError(t, err)
 	for _, l := range all {
 		require.Equal(t, Dofollow, l.State)
@@ -236,7 +239,7 @@ func TestCheckAll(t *testing.T) {
 	*now = now.Add(time.Hour)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	n, err = s.CheckAll(ctx, func(int, int) { stop() })
+	n, err = s.CheckAll(ctx, here, func(int, int) { stop() })
 	require.NoError(t, err)
 	require.Positive(t, n)
 	require.Less(t, n, len(in))
@@ -244,7 +247,7 @@ func TestCheckAll(t *testing.T) {
 
 func TestAdd(t *testing.T) {
 	s, _, _ := setup(t, "")
-	got, err := s.Add(t.Context(), []NewLink{{Source: "forum.example/a#post-1", Target: "mine.example"}, {Source: "https://FORUM.example/a", Target: "https://mine.example"}})
+	got, err := s.Add(t.Context(), here, []NewLink{{Source: "forum.example/a#post-1", Target: "mine.example"}, {Source: "https://FORUM.example/a", Target: "https://mine.example"}})
 	require.NoError(t, err)
 	require.Equal(t, Added{Added: 1, Known: 1}, got)
 	for want, in := range map[string][]NewLink{
@@ -253,10 +256,10 @@ func TestAdd(t *testing.T) {
 		"link.nothing_to_add": nil,
 		"link.too_many":       make([]NewLink, maxLinks),
 	} {
-		_, err := s.Add(t.Context(), in)
+		_, err := s.Add(t.Context(), here, in)
 		require.Equal(t, want, fault.CodeOf(err))
 	}
-	all, err := s.List(t.Context())
+	all, err := s.List(t.Context(), here)
 	require.NoError(t, err)
 	require.NoError(t, s.Delete(t.Context(), all[0].ID))
 	require.Equal(t, "link.not_found", fault.CodeOf(s.Delete(t.Context(), all[0].ID)))
@@ -281,4 +284,23 @@ func TestLeadsTo(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, c.want, leadsTo(u, w), c.link)
 	}
+}
+
+// Links are watched for one website. Checking all of them checks those of that website only.
+func TestLinksBelongToOneWebsite(t *testing.T) {
+	s, _, _ := setup(t, `<a href="https://mine.example/">x</a>`)
+	pair := []NewLink{{Source: "https://forum.example/a", Target: "https://mine.example/"}}
+	got, err := s.Add(t.Context(), here, pair)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.Added)
+	got, err = s.Add(t.Context(), there, pair)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.Added, "the same link may matter for another website")
+	got, err = s.Add(t.Context(), there, pair)
+	require.NoError(t, err)
+	require.Equal(t, 1, got.Known)
+	list, err := s.List(t.Context(), there)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, there, list[0].SiteID)
 }

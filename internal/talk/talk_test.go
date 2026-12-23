@@ -11,6 +11,9 @@ import (
 	"seoaio/desktop/internal/store/storetest"
 )
 
+// here and there are websites on SEOAIO.
+const here, there = "site-1", "site-2"
+
 func find(t *testing.T, list []Search, name, place string) (Search, url.Values) {
 	t.Helper()
 	for _, s := range list {
@@ -68,16 +71,16 @@ func TestBuildRefuses(t *testing.T) {
 func TestThreads(t *testing.T) {
 	db, _ := storetest.Open(t)
 	s := &Service{Repo: Storage{DB: db}}
-	a, err := s.Save(t.Context(), Input{URL: "voz.vn/t/chu-de.1/", Keyword: "cà phê"})
+	a, err := s.Save(t.Context(), here, Input{URL: "voz.vn/t/chu-de.1/", Keyword: "cà phê"})
 	require.NoError(t, err)
 	require.Equal(t, ToAnswer, a.State)
 	require.Equal(t, "voz.vn/t/chu-de.1/", a.Title)
-	b, err := s.Save(t.Context(), Input{URL: "https://reddit.com/r/x", Title: "B", Reply: "Bản nháp\ncó hai dòng"})
+	b, err := s.Save(t.Context(), here, Input{URL: "https://reddit.com/r/x", Title: "B", Reply: "Bản nháp\ncó hai dòng"})
 	require.NoError(t, err)
 
-	_, err = s.Save(t.Context(), Input{ID: b.ID, URL: b.URL, Title: "B", State: Answered, Reply: b.Reply})
+	_, err = s.Save(t.Context(), here, Input{ID: b.ID, URL: b.URL, Title: "B", State: Answered, Reply: b.Reply})
 	require.NoError(t, err)
-	list, err := s.List(t.Context())
+	list, err := s.List(t.Context(), here)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
 	require.Equal(t, a.ID, list[0].ID, "what is still to answer comes first")
@@ -90,9 +93,29 @@ func TestThreads(t *testing.T) {
 		"talk.not_found":      {ID: "nope", URL: "https://a.example"},
 		"address.invalid":     {URL: "javascript:alert(1)"},
 	} {
-		_, err := s.Save(t.Context(), in)
+		_, err := s.Save(t.Context(), here, in)
 		require.Equal(t, want, fault.CodeOf(err))
 	}
 	require.NoError(t, s.Delete(t.Context(), a.ID))
 	require.Equal(t, "talk.not_found", fault.CodeOf(s.Delete(t.Context(), a.ID)))
+}
+
+// A thread is saved for one website; the same address may be saved for another one too.
+func TestThreadsBelongToOneWebsite(t *testing.T) {
+	db, _ := storetest.Open(t)
+	s := &Service{Repo: Storage{DB: db}}
+	a, err := s.Save(t.Context(), here, Input{URL: "https://voz.vn/t/1/"})
+	require.NoError(t, err)
+	b, err := s.Save(t.Context(), there, Input{URL: "https://voz.vn/t/1/"})
+	require.NoError(t, err)
+	require.NotEqual(t, a.ID, b.ID)
+	for site, id := range map[string]string{here: a.ID, there: b.ID} {
+		list, err := s.List(t.Context(), site)
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		require.Equal(t, id, list[0].ID)
+		require.Equal(t, site, list[0].SiteID)
+	}
+	_, err = s.Save(t.Context(), there, Input{ID: a.ID, URL: a.URL})
+	require.Equal(t, "talk.not_found", fault.CodeOf(err))
 }

@@ -14,16 +14,16 @@ import (
 )
 
 // Categories that directories are sorted into.
-var Categories = []string{"startup", "software", "ai", "open_source", "local", "b2b", "registry", "reviews", "design", "blog", "general", "classifieds", "industry"}
+var Categories = []string{"startup", "software", "ai", "tech", "marketing", "open_source", "local", "b2b", "registry", "reviews", "design", "blog", "general", "classifieds", "industry"}
 
 // Service holds the usecases.
 type Service struct{ Repo Repository }
 
 const maxNote = 2000
 
-// List returns all directories with the marks of one website. Without a website all marks
-// are "to do".
-func (s *Service) List(ctx context.Context, websiteID string) ([]Entry, error) {
+// List returns all directories with the marks of one website on SEOAIO. Without a website all
+// marks are "to do".
+func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 	list, err := Builtin()
 	if err != nil {
 		return nil, err
@@ -33,13 +33,16 @@ func (s *Service) List(ctx context.Context, websiteID string) ([]Entry, error) {
 		return nil, err
 	}
 	marks := map[string]Mark{}
-	if websiteID != "" {
-		if marks, err = s.Repo.Marks(ctx, websiteID); err != nil {
+	if siteID != "" {
+		if marks, err = s.Repo.Marks(ctx, siteID); err != nil {
 			return nil, err
 		}
 	}
 	out := make([]Entry, 0, len(own)+len(list))
 	for _, d := range slices.Concat(own, list) {
+		if d.Topics == nil {
+			d.Topics = []string{} // a list for the interface, never null
+		}
 		m, ok := marks[d.ID]
 		if !ok {
 			m = Mark{State: ToDo}
@@ -49,14 +52,28 @@ func (s *Service) List(ctx context.Context, websiteID string) ([]Entry, error) {
 	return out, nil
 }
 
+// Find returns one directory, of the app or of the person.
+func (s *Service) Find(ctx context.Context, id string) (Directory, error) {
+	list, err := Builtin()
+	if err != nil {
+		return Directory{}, err
+	}
+	for _, d := range list {
+		if d.ID == id {
+			return d, nil
+		}
+	}
+	return s.Repo.Get(ctx, id)
+}
+
 var (
 	country  = regexp.MustCompile(`^([A-Z]{2}|INT)$`)
 	langCode = regexp.MustCompile(`^[a-z]{2}$`)
 )
 
 func check(in Input) (Directory, error) {
-	d := Directory{ID: in.ID, Name: strings.TrimSpace(in.Name), Category: strings.TrimSpace(in.Category), Country: strings.ToUpper(strings.TrimSpace(in.Country)),
-		Language: strings.ToLower(strings.TrimSpace(in.Language)), Price: in.Price, Note: strings.TrimSpace(in.Note), Own: true}
+	d := Directory{ID: in.ID, Name: strings.TrimSpace(in.Name), Kind: in.Kind, Category: strings.TrimSpace(in.Category), Country: strings.ToUpper(strings.TrimSpace(in.Country)),
+		Language: strings.ToLower(strings.TrimSpace(in.Language)), Price: in.Price, Format: Plain, Note: strings.TrimSpace(in.Note), Own: true}
 	u, err := website.Address(in.URL)
 	if err != nil {
 		return Directory{}, err
@@ -64,6 +81,9 @@ func check(in Input) (Directory, error) {
 	d.URL = u.String()
 	if d.Name == "" {
 		d.Name = u.Hostname()
+	}
+	if d.Kind == "" {
+		d.Kind = KindDirectory
 	}
 	if d.Category == "" {
 		d.Category = "general"
@@ -78,6 +98,8 @@ func check(in Input) (Directory, error) {
 		d.Price = Unknown
 	}
 	switch {
+	case !slices.Contains(Kinds, d.Kind):
+		return Directory{}, fault.New("directory.unknown_kind", string(d.Kind))
 	case !slices.Contains(Categories, d.Category):
 		return Directory{}, fault.New("directory.unknown_category", d.Category)
 	case !country.MatchString(d.Country):
@@ -109,8 +131,23 @@ func (s *Service) Save(ctx context.Context, in Input) (Directory, error) {
 // Delete removes a directory of the person's own with all its marks.
 func (s *Service) Delete(ctx context.Context, id string) error { return s.Repo.Delete(ctx, id) }
 
-// SaveMark notes how far the person is with one website in one directory.
-func (s *Service) SaveMark(ctx context.Context, websiteID, directoryID string, m Mark) error {
+// Mark returns what the person noted about one website in one directory.
+func (s *Service) Mark(ctx context.Context, siteID, directoryID string) (Mark, error) {
+	marks, err := s.Repo.Marks(ctx, siteID)
+	if err != nil {
+		return Mark{}, err
+	}
+	if m, ok := marks[directoryID]; ok {
+		return m, nil
+	}
+	return Mark{State: ToDo}, nil
+}
+
+// SaveMark notes how far the person is with one website on SEOAIO in one directory.
+func (s *Service) SaveMark(ctx context.Context, siteID, directoryID string, m Mark) error {
+	if siteID == "" {
+		return fault.New("seoaio.no_site")
+	}
 	m.Note = strings.TrimSpace(m.Note)
 	switch m.State {
 	case ToDo, Sent, Approved, Rejected:
@@ -134,5 +171,32 @@ func (s *Service) SaveMark(ctx context.Context, websiteID, directoryID string, m
 			return err
 		}
 	}
-	return s.Repo.SaveMark(ctx, websiteID, directoryID, m)
+	return s.Repo.SaveMark(ctx, siteID, directoryID, m)
+}
+
+const (
+	maxShort = 500
+	maxLong  = 10_000
+)
+
+// Profile returns what directories ask for, for one website on SEOAIO.
+func (s *Service) Profile(ctx context.Context, siteID string) (Profile, error) {
+	return s.Repo.Profile(ctx, siteID)
+}
+
+// SaveProfile stores what directories ask for, for one website on SEOAIO.
+func (s *Service) SaveProfile(ctx context.Context, siteID string, p Profile) error {
+	if siteID == "" {
+		return fault.New("seoaio.no_site")
+	}
+	for _, f := range []*string{&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath} {
+		*f = strings.TrimSpace(*f)
+	}
+	if utf8.RuneCountInString(p.Short) > maxShort {
+		return fault.New("profile.short_too_long", maxShort)
+	}
+	if utf8.RuneCountInString(p.Long) > maxLong {
+		return fault.New("profile.long_too_long", maxLong)
+	}
+	return s.Repo.SaveProfile(ctx, siteID, p)
 }

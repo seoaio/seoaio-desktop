@@ -43,14 +43,16 @@ type Added struct {
 	Known int `json:"known"`
 }
 
-// List returns all links: lost ones first, then the latest first.
-func (s *Service) List(ctx context.Context) ([]Link, error) { return s.Repo.List(ctx) }
+// List returns the links for one website on SEOAIO: lost ones first, then the latest first.
+func (s *Service) List(ctx context.Context, siteID string) ([]Link, error) {
+	return s.Repo.List(ctx, siteID)
+}
 
 func bare(host string) string { return strings.TrimPrefix(strings.ToLower(host), "www.") }
 
-// Add starts watching links. Links that are watched already are skipped.
-func (s *Service) Add(ctx context.Context, in []NewLink) (Added, error) {
-	have, err := s.Repo.List(ctx)
+// Add starts watching links for one website on SEOAIO. Links that are watched already are skipped.
+func (s *Service) Add(ctx context.Context, siteID string, in []NewLink) (Added, error) {
+	have, err := s.Repo.List(ctx, siteID)
 	if err != nil {
 		return Added{}, err
 	}
@@ -71,7 +73,7 @@ func (s *Service) Add(ctx context.Context, in []NewLink) (Added, error) {
 			return Added{}, fault.New("link.own_page", i+1)
 		}
 		source.Fragment, target.Fragment = "", ""
-		links = append(links, Link{ID: store.NewID(), Source: source.String(), Target: target.String(), Note: strings.TrimSpace(n.Note), State: Waiting, CreatedAt: s.Now()})
+		links = append(links, Link{ID: store.NewID(), SiteID: siteID, Source: source.String(), Target: target.String(), Note: strings.TrimSpace(n.Note), State: Waiting, CreatedAt: s.Now()})
 	}
 	if len(links) == 0 {
 		return Added{}, fault.New("link.nothing_to_add")
@@ -107,14 +109,14 @@ func (s *Service) Check(ctx context.Context, id string) (Link, error) {
 	return l, s.Repo.SaveCheck(ctx, l)
 }
 
-// CheckAll looks at every link once, except those checked within the last minute. It
-// reports each finished link to progress and returns how many it checked.
-func (s *Service) CheckAll(ctx context.Context, progress func(done, total int)) (int, error) {
+// CheckAll looks at every link of one website once, except those checked within the last
+// minute. It reports each finished link to progress and returns how many it checked.
+func (s *Service) CheckAll(ctx context.Context, siteID string, progress func(done, total int)) (int, error) {
 	if !s.running.TryLock() {
 		return 0, fault.New("link.check_running")
 	}
 	defer s.running.Unlock()
-	all, err := s.Repo.List(ctx)
+	all, err := s.Repo.List(ctx, siteID)
 	if err != nil {
 		return 0, err
 	}

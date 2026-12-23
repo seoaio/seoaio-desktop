@@ -1,0 +1,199 @@
+package seoaio
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+
+	"seoaio/desktop/internal/adopt"
+	"seoaio/desktop/internal/fault"
+	"seoaio/desktop/internal/store"
+)
+
+// lastSite remembers the website chosen in a workspace, for the next sign-in.
+const lastSite = "seoaio.site."
+
+// Overview reads the workspace, its websites and credits from SEOAIO, and chooses the website
+// to work on when there is no choice to make. When SEOAIO cannot be reached, it shows the
+// websites of the last visit and no credits. It changes nothing on SEOAIO.
+func (s *Service) Overview(ctx context.Context, language string) (Overview, error) {
+	a, server, key, err := s.current(ctx, language)
+	if err != nil {
+		return Overview{}, err
+	}
+	a.SignedIn = true
+	out := Overview{Account: a}
+	info, err := s.API.Key(ctx, server, key)
+	var sites []Site
+	if err == nil {
+		sites, err = s.API.Sites(ctx, server, key, a.WorkspaceID)
+	}
+	switch {
+	case fault.CodeOf(err) == "seoaio.signed_out":
+		return Overview{}, s.signedOut(ctx, err)
+	case err != nil:
+		if ctx.Err() != nil {
+			return Overview{}, ctx.Err()
+		}
+		out.Problem = fault.CodeOf(err)
+		if out.Problem == "" {
+			out.Problem = "seoaio.unreachable"
+		}
+		if sites, err = s.Sites(ctx); err != nil {
+			return Overview{}, err
+		}
+	default:
+		out.Credits = &info.Credits
+		if info.WorkspaceName != "" {
+			out.Account.WorkspaceName = info.WorkspaceName
+		}
+		if err := s.keep(ctx, out.Account.WorkspaceName, sites); err != nil {
+			return Overview{}, err
+		}
+	}
+	out.Sites = sites
+	if out.Site, err = s.settle(ctx, a, sites); err != nil {
+		return Overview{}, err
+	}
+	out.Earlier, err = s.Earlier.Count(ctx)
+	return out, err
+}
+
+// keep stores the websites as SEOAIO listed them, for working offline.
+func (s *Service) keep(ctx context.Context, workspaceName string, sites []Site) error {
+	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
+			return fmt.Errorf("keep websites: %w", err)
+		}
+		for i, site := range sites {
+			_, err := tx.ExecContext(ctx, "INSERT INTO seoaio_site (id, name, domain, url, position) VALUES (?, ?, ?, ?, ?)",
+				site.ID, site.Name, site.Domain, site.URL, i)
+			if err != nil {
+				return fmt.Errorf("keep websites: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_name = ? WHERE id = 1", workspaceName); err != nil {
+			return fmt.Errorf("keep workspace: %w", err)
+		}
+		return nil
+	})
+}
+
+// settle keeps the chosen website while it is still in the workspace. Otherwise it takes the one
+// chosen last time in this workspace, or the only one there is.
+func (s *Service) settle(ctx context.Context, a Account, sites []Site) (*Site, error) {
+	var chosen, last string
+	if err := s.DB.QueryRowContext(ctx, "SELECT site_id FROM seoaio_account WHERE id = 1").Scan(&chosen); err != nil {
+		return nil, fmt.Errorf("read website: %w", err)
+	}
+	err := s.DB.QueryRowContext(ctx, "SELECT value FROM setting WHERE key = ?", lastSite+a.WorkspaceID).Scan(&last)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read website: %w", err)
+	}
+	for _, id := range []string{chosen, last} {
+		if i := slices.IndexFunc(sites, func(site Site) bool { return site.ID == id }); id != "" && i >= 0 {
+			return &sites[i], s.choose(ctx, a.WorkspaceID, id)
+		}
+	}
+	if len(sites) == 1 {
+		return &sites[0], s.choose(ctx, a.WorkspaceID, sites[0].ID)
+	}
+	return nil, s.choose(ctx, a.WorkspaceID, "")
+}
+
+func (s *Service) choose(ctx context.Context, workspaceID, siteID string) error {
+	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET site_id = ? WHERE id = 1", siteID); err != nil {
+			return fmt.Errorf("choose website: %w", err)
+		}
+		if siteID == "" {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, lastSite+workspaceID, siteID)
+		if err != nil {
+			return fmt.Errorf("choose website: %w", err)
+		}
+		return nil
+	})
+}
+
+// ChooseSite makes the app work for another website of the workspace. It reads only this
+// computer: the websites of the last overview.
+func (s *Service) ChooseSite(ctx context.Context, siteID string) (Site, error) {
+	a, err := s.stored(ctx)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && a.WorkspaceID == "" {
+		return Site{}, fault.New("seoaio.not_signed_in")
+	}
+	if err != nil {
+		return Site{}, err
+	}
+	sites, err := s.Sites(ctx)
+	if err != nil {
+		return Site{}, err
+	}
+	i := slices.IndexFunc(sites, func(site Site) bool { return site.ID == siteID })
+	if i < 0 {
+		return Site{}, fault.New("seoaio.unknown_site")
+	}
+	return sites[i], s.choose(ctx, a.WorkspaceID, siteID)
+}
+
+// Sites are the websites of the workspace as SEOAIO listed them last.
+func (s *Service) Sites(ctx context.Context) ([]Site, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT id, name, domain, url FROM seoaio_site ORDER BY position, id")
+	if err != nil {
+		return nil, fmt.Errorf("list websites: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Site{}
+	for rows.Next() {
+		var site Site
+		if err := rows.Scan(&site.ID, &site.Name, &site.Domain, &site.URL); err != nil {
+			return nil, fmt.Errorf("list websites: %w", err)
+		}
+		out = append(out, site)
+	}
+	return out, rows.Err()
+}
+
+// Site is the website the app works for. Posts, conversations, links and the progress in
+// directories belong to it. It reads only this computer.
+func (s *Service) Site(ctx context.Context) (Site, error) {
+	var site Site
+	var workspace string
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT a.workspace_id, COALESCE(w.id, ''), COALESCE(w.name, ''), COALESCE(w.domain, ''), COALESCE(w.url, '')
+		FROM seoaio_account a LEFT JOIN seoaio_site w ON w.id = a.site_id WHERE a.id = 1`).
+		Scan(&workspace, &site.ID, &site.Name, &site.Domain, &site.URL)
+	switch {
+	case errors.Is(err, sql.ErrNoRows) || err == nil && workspace == "":
+		return Site{}, fault.New("seoaio.not_signed_in")
+	case err != nil:
+		return Site{}, fmt.Errorf("read website: %w", err)
+	case site.ID == "":
+		return Site{}, fault.New("seoaio.no_site")
+	}
+	return site, nil
+}
+
+// Adopt gives what was kept before signing in was required to the website the app works for,
+// or to the website of the workspace that a link or an own website belongs to. It returns how
+// much it moved.
+func (s *Service) Adopt(ctx context.Context) (adopt.Counts, error) {
+	site, err := s.Site(ctx)
+	if err != nil {
+		return adopt.Counts{}, err
+	}
+	sites, err := s.Sites(ctx)
+	if err != nil {
+		return adopt.Counts{}, err
+	}
+	all := make([]adopt.Site, 0, len(sites))
+	for _, w := range sites {
+		all = append(all, adopt.Site{ID: w.ID, Domain: w.Domain})
+	}
+	return s.Earlier.Move(ctx, site.ID, all)
+}

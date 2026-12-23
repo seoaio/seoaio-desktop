@@ -1,11 +1,14 @@
-// Package seoaio links the app with an account on the SEOAIO website, so that links watched
-// here can be added to the Backlink page there.
+// Package seoaio links the app with an account on the SEOAIO website. The app works only when
+// signed in, for one workspace and one of its websites at a time, and shows the credits of the
+// workspace. Links watched here can be added to the Backlink page there.
 //
 // The app signs in like a native app (RFC 8252): the person agrees in their own browser,
 // which hands a one-time code to the app on 127.0.0.1, and the app trades the code and the
 // PKCE verifier it kept to itself (RFC 7636) for a key of its own. The key lives in the
-// keychain. Nothing goes to SEOAIO by itself: signing in, sending links after a review and
-// signing out are the only calls that change something there.
+// keychain. Nothing goes to SEOAIO by itself: signing in, sending links after a review, having
+// a post written for a place after seeing its price, and signing out are the only calls that
+// change something there. Reading the workspace, its websites, credits and tasks changes
+// nothing; asking the price of a post sends the post but changes nothing either.
 package seoaio
 
 import (
@@ -20,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"seoaio/desktop/internal/adopt"
 	"seoaio/desktop/internal/confirm"
 	"seoaio/desktop/internal/fault"
 	"seoaio/desktop/internal/guard"
@@ -73,9 +77,32 @@ type Session struct {
 
 // Site is a website of the workspace on SEOAIO.
 type Site struct {
-	ID     string
-	Name   string
-	Domain string
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Domain string `json:"domain"`
+	URL    string `json:"url"`
+}
+
+// KeyInfo is what SEOAIO says about the key of this app.
+type KeyInfo struct {
+	WorkspaceID   string
+	WorkspaceName string
+	Credits       int64
+}
+
+// Overview is the workspace as the app shows it.
+type Overview struct {
+	Account Account `json:"account"`
+	Sites   []Site  `json:"sites"`
+	// Site is the website the app works for, or nil while none is chosen.
+	Site *Site `json:"site" ts_type:"Site | null"`
+	// Credits of the workspace, or nil when SEOAIO could not be reached.
+	Credits *int64 `json:"credits" ts_type:"number | null"`
+	// Problem is the message code of why SEOAIO could not be reached. Sites are then those of
+	// the last visit.
+	Problem string `json:"problem"`
+	// Earlier counts what was kept before signing in was required and belongs to no website.
+	Earlier adopt.Counts `json:"earlier"`
 }
 
 // Line is one link as SEOAIO receives it.
@@ -124,15 +151,28 @@ type SignedOut struct {
 // API is the SEOAIO website. Client is the real one.
 type API interface {
 	Exchange(ctx context.Context, s Server, code, verifier, redirect string) (Session, error)
+	Key(ctx context.Context, s Server, key secret.Text) (KeyInfo, error)
 	Sites(ctx context.Context, s Server, key secret.Text, workspaceID string) ([]Site, error)
 	// AddLinks works only with a ticket for exactly this batch.
 	AddLinks(ctx context.Context, ticket confirm.Ticket, s Server, key secret.Text, b Batch) (int, error)
 	SignOut(ctx context.Context, s Server, key secret.Text) error
+	// EstimateDraft asks the price of an order; it changes nothing on SEOAIO.
+	EstimateDraft(ctx context.Context, s Server, key secret.Text, o Order) (Price, error)
+	// WriteDraft works only with a ticket for exactly this order.
+	WriteDraft(ctx context.Context, ticket confirm.Ticket, s Server, key secret.Text, o Order) (Job, error)
+	// Job reads a task, waiting up to wait seconds for it to end.
+	Job(ctx context.Context, s Server, key secret.Text, workspaceID, taskID string, wait int) (Job, error)
 }
 
 // Links are the links watched in this app.
 type Links interface {
-	List(ctx context.Context) ([]link.Link, error)
+	List(ctx context.Context, siteID string) ([]link.Link, error)
+}
+
+// Earlier is what was kept before signing in was required.
+type Earlier interface {
+	Count(ctx context.Context) (adopt.Counts, error)
+	Move(ctx context.Context, to string, sites []adopt.Site) (adopt.Counts, error)
 }
 
 // Desk hands out and takes back review tokens.
@@ -143,12 +183,15 @@ type Desk interface {
 
 // Service holds the usecases.
 type Service struct {
-	DB    *sql.DB
-	Vault secret.Vault
-	API   API
-	Links Links
-	Desk  Desk
-	Now   func() time.Time
+	DB      *sql.DB
+	Vault   secret.Vault
+	API     API
+	Links   Links
+	Earlier Earlier
+	Places  Places
+	Posts   Posts
+	Desk    Desk
+	Now     func() time.Time
 	// Device names this computer on SEOAIO.
 	Device func() string
 
@@ -222,10 +265,17 @@ func (s *Service) SignIn(ctx context.Context, address string, allowLocal bool, l
 	}
 	now := s.Now()
 	a := Account{SignedIn: true, Server: server.URL, AllowLocal: server.Local, WorkspaceID: session.WorkspaceID, WorkspaceName: session.WorkspaceName, Device: session.Device, SignedInAt: &now}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO seoaio_account (id, server, allow_local, workspace_id, workspace_name, device, signed_in_at) VALUES (1, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET server = excluded.server, allow_local = excluded.allow_local, workspace_id = excluded.workspace_id,
-		workspace_name = excluded.workspace_name, device = excluded.device, signed_in_at = excluded.signed_in_at`,
-		a.Server, a.AllowLocal, a.WorkspaceID, a.WorkspaceName, a.Device, now.UnixMilli())
+	// The website is chosen again: the workspace may be another one.
+	err = store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO seoaio_account (id, server, allow_local, workspace_id, workspace_name, device, signed_in_at, site_id) VALUES (1, ?, ?, ?, ?, ?, ?, '')
+			ON CONFLICT (id) DO UPDATE SET server = excluded.server, allow_local = excluded.allow_local, workspace_id = excluded.workspace_id,
+			workspace_name = excluded.workspace_name, device = excluded.device, signed_in_at = excluded.signed_in_at, site_id = ''`,
+			a.Server, a.AllowLocal, a.WorkspaceID, a.WorkspaceName, a.Device, now.UnixMilli())
+		return err
+	})
 	if err != nil {
 		return Account{}, fmt.Errorf("save account: %w", err)
 	}
@@ -264,7 +314,11 @@ func (s *Service) ReviewLinks(ctx context.Context, language string) (Review, err
 	if err != nil {
 		return Review{}, err
 	}
-	batch, skipped, err := s.batch(ctx, a, server, key)
+	site, err := s.Site(ctx)
+	if err != nil {
+		return Review{}, err
+	}
+	batch, skipped, err := s.batch(ctx, a, server, key, site.ID)
 	if err != nil {
 		return Review{}, err
 	}
@@ -279,7 +333,11 @@ func (s *Service) SendLinks(ctx context.Context, token, language string) (Sent, 
 	if err != nil {
 		return Sent{}, err
 	}
-	batch, _, err := s.batch(ctx, a, server, key)
+	site, err := s.Site(ctx)
+	if err != nil {
+		return Sent{}, err
+	}
+	batch, _, err := s.batch(ctx, a, server, key, site.ID)
 	if err != nil {
 		return Sent{}, err
 	}
@@ -313,12 +371,12 @@ func (s *Service) SignOut(ctx context.Context, language string) (SignedOut, erro
 	return SignedOut{Everywhere: everywhere}, s.forget(ctx)
 }
 
-func (s *Service) batch(ctx context.Context, a Account, server Server, key secret.Text) (Batch, int, error) {
+func (s *Service) batch(ctx context.Context, a Account, server Server, key secret.Text, siteID string) (Batch, int, error) {
 	sites, err := s.API.Sites(ctx, server, key, a.WorkspaceID)
 	if err != nil {
 		return Batch{}, 0, s.signedOut(ctx, err)
 	}
-	links, err := s.Links.List(ctx)
+	links, err := s.Links.List(ctx, siteID)
 	if err != nil {
 		return Batch{}, 0, err
 	}
@@ -367,12 +425,20 @@ func (s *Service) stored(ctx context.Context) (Account, error) {
 	return a, nil
 }
 
-// forget removes the key and the workspace; the address of the server stays for next time.
+// forget removes the key, the workspace and its websites; the address of the server stays for
+// next time. The data of the websites stays on this computer.
 func (s *Service) forget(ctx context.Context) error {
 	if err := s.Vault.Delete(keyName); err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = ''"); err != nil {
+	err := store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE seoaio_account SET workspace_id = '', workspace_name = '', device = '', site_id = ''"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM seoaio_site")
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("forget account: %w", err)
 	}
 	return nil

@@ -15,22 +15,22 @@ import (
 // Storage is the Repository in the local database.
 type Storage struct{ DB *sql.DB }
 
-const columns = "id, title, body, link, link_text, tags, created_at, updated_at"
+const columns = "id, site_id, title, body, link, link_text, tags, created_at, updated_at"
 
 func scan(row interface{ Scan(...any) error }) (Post, error) {
 	var p Post
 	var tags string
 	var created, updated int64
-	if err := row.Scan(&p.ID, &p.Title, &p.Body, &p.Link, &p.LinkText, &tags, &created, &updated); err != nil {
+	if err := row.Scan(&p.ID, &p.SiteID, &p.Title, &p.Body, &p.Link, &p.LinkText, &tags, &created, &updated); err != nil {
 		return Post{}, err
 	}
 	p.CreatedAt, p.UpdatedAt, p.Versions = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC(), []Version{}
 	return p, json.Unmarshal([]byte(tags), &p.Tags)
 }
 
-// List returns all posts, the latest change first.
-func (s Storage) List(ctx context.Context) ([]Post, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+columns+" FROM post ORDER BY updated_at DESC, id")
+// List returns the posts for one website, the latest change first.
+func (s Storage) List(ctx context.Context, siteID string) ([]Post, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+columns+" FROM post WHERE site_id = ? ORDER BY updated_at DESC, id", siteID)
 	if err != nil {
 		return nil, fmt.Errorf("list posts: %w", err)
 	}
@@ -97,11 +97,11 @@ func (s Storage) Save(ctx context.Context, p Post) error {
 	}
 	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO post (id, title, body, link, link_text, tags, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO post (id, site_id, title, body, link, link_text, tags, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, link = excluded.link,
 				link_text = excluded.link_text, tags = excluded.tags, updated_at = excluded.updated_at`,
-			p.ID, p.Title, p.Body, p.Link, p.LinkText, string(tags), p.CreatedAt.UnixMilli(), p.UpdatedAt.UnixMilli())
+			p.ID, p.SiteID, p.Title, p.Body, p.Link, p.LinkText, string(tags), p.CreatedAt.UnixMilli(), p.UpdatedAt.UnixMilli())
 		if err != nil {
 			return fmt.Errorf("save post: %w", err)
 		}

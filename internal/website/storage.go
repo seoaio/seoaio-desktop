@@ -14,15 +14,13 @@ import (
 // Storage is the Repository in the local database.
 type Storage struct{ DB *sql.DB }
 
-const columns = `id, name, url, kind, username, password_set, post_url, allow_local,
-	short_text, long_text, category, email, phone, address, logo_path, created_at`
+// The columns of the directory profile are read only to move them to site_profile.
+const columns = "id, name, url, kind, username, password_set, post_url, allow_local, created_at"
 
 func scan(row interface{ Scan(...any) error }) (Website, error) {
 	var w Website
 	var created int64
-	p := &w.Profile
-	err := row.Scan(&w.ID, &w.Name, &w.URL, &w.Kind, &w.Username, &w.PasswordSet, &w.PostURL, &w.AllowLocal,
-		&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath, &created)
+	err := row.Scan(&w.ID, &w.Name, &w.URL, &w.Kind, &w.Username, &w.PasswordSet, &w.PostURL, &w.AllowLocal, &created)
 	w.CreatedAt = time.UnixMilli(created).UTC()
 	return w, err
 }
@@ -57,7 +55,7 @@ func (s Storage) Get(ctx context.Context, id string) (Website, error) {
 	return w, nil
 }
 
-// Save adds a website or changes how to reach it. It leaves the profile alone.
+// Save adds a website or changes how to reach it.
 func (s Storage) Save(ctx context.Context, w Website) error {
 	_, err := s.DB.ExecContext(ctx, `
 		INSERT INTO website (id, name, url, kind, username, password_set, post_url, allow_local, created_at)
@@ -70,14 +68,6 @@ func (s Storage) Save(ctx context.Context, w Website) error {
 		return fmt.Errorf("save website: %w", err)
 	}
 	return nil
-}
-
-// SaveProfile changes the profile only.
-func (s Storage) SaveProfile(ctx context.Context, id string, p Profile) error {
-	res, err := s.DB.ExecContext(ctx, `
-		UPDATE website SET short_text = ?, long_text = ?, category = ?, email = ?, phone = ?, address = ?, logo_path = ?
-		WHERE id = ?`, p.Short, p.Long, p.Category, p.Email, p.Phone, p.Address, p.LogoPath, id)
-	return store.One(res, err, "website.not_found")
 }
 
 // Delete removes a website with its post versions and directory marks.
