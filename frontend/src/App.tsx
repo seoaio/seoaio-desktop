@@ -1,14 +1,15 @@
-import { FolderTree, Globe, Link2, Lock, MessagesSquare, PenLine, Settings as Gear, type LucideIcon } from 'lucide-react'
+import { FolderTree, Globe, Link2, MessagesSquare, PenLine, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccountGate, EarlierNotice, useAccount, WorkspaceBar } from './account/Account'
+import { AccountMenu } from './account/AccountMenu'
 import { api, type settings } from './api'
 import { DirectoriesPage } from './directories/DirectoriesPage'
 import { useLoad } from './hooks'
 import { I18nProvider, useI18n, type MessageKey } from './i18n'
 import { LinksPage } from './links/LinksPage'
 import { PostsPage } from './posts/PostsPage'
-import { SettingsPage } from './settings/SettingsPage'
-import { ShellContext, type Part, type Shell } from './shell'
+import { SettingsDialog } from './settings/SettingsDialog'
+import { ShellContext, type Part, type SettingsSection, type Shell } from './shell'
 import { TalksPage } from './talks/TalksPage'
 import { FaultNotice, Loading } from './ui/basics'
 import { Ask } from './ui/dialogs'
@@ -21,7 +22,6 @@ const parts: { part: Part; name: MessageKey; icon: LucideIcon }[] = [
   { part: 'directories', name: 'nav.directories', icon: FolderTree },
   { part: 'links', name: 'nav.links', icon: Link2 },
   { part: 'websites', name: 'nav.websites', icon: Globe },
-  { part: 'settings', name: 'nav.settings', icon: Gear },
 ]
 
 function useTheme(theme: string) {
@@ -62,6 +62,7 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
   const { t } = useI18n()
   const { site, generation } = useAccount()
   const [part, setPart] = useState<Part>('posts')
+  const [settingsAt, setSettingsAt] = useState<SettingsSection>()
   const [waiting, setWaiting] = useState<() => void>()
   const unsaved = useRef(false)
   const main = useRef<HTMLElement>(null)
@@ -81,19 +82,21 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
       }),
     [leave],
   )
-  const shell = useMemo<Shell>(() => ({ go, leave, setUnsaved }), [go, leave, setUnsaved])
+  const openSettings = useCallback((at: SettingsSection = 'account') => setSettingsAt(at), [])
+  const shell = useMemo<Shell>(() => ({ go, leave, setUnsaved, settings: openSettings }), [go, leave, setUnsaved, openSettings])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || document.querySelector('dialog[open]')) return
       const target = parts[Number(e.key) - 1]
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && target && !document.querySelector('dialog[open]')) {
-        e.preventDefault()
-        go(target.part)
-      }
+      if (target) go(target.part)
+      else if (e.key === ',') openSettings()
+      else return
+      e.preventDefault()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [go])
+  }, [go, openSettings])
 
   const mac = navigator.userAgent.includes('Mac')
   const entry = (p: (typeof parts)[number], i: number) => (
@@ -117,7 +120,7 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
   return (
     <ShellContext value={shell}>
       <div className="flex h-full">
-        <div className="flex w-60 shrink-0 flex-col border-r border-line bg-plane px-3 py-5">
+        <div className="flex w-60 shrink-0 flex-col border-r border-line bg-plane px-3 pt-5 pb-3">
           <p className="mb-5 px-2.5 text-[15px] font-bold tracking-tight">
             SEOAIO <span className="label-mono ml-1 font-normal text-faint">Desktop</span>
           </p>
@@ -128,10 +131,7 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
             <p className="label-mono mb-1.5 px-2.5 text-faint">{t('nav.setup')}</p>
             <ul className="space-y-0.5">{parts.slice(4).map((p, i) => entry(p, i + 4))}</ul>
           </nav>
-          <p className="mt-auto flex items-center gap-2 px-2.5 text-[13px] text-faint">
-            <Lock aria-hidden className="size-3.5 shrink-0" />
-            {t('app.local')}
-          </p>
+          <AccountMenu settings={settings} onSettings={onSettings} />
         </div>
         <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl p-8">
@@ -144,11 +144,11 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
               {part === 'directories' && <DirectoriesPage />}
               {part === 'links' && <LinksPage />}
               {part === 'websites' && <WebsitesPage />}
-              {part === 'settings' && <SettingsPage settings={settings} onChange={onSettings} />}
             </div>
           </div>
         </main>
       </div>
+      {settingsAt && <SettingsDialog section={settingsAt} onSection={setSettingsAt} onClose={() => setSettingsAt(undefined)} settings={settings} onChange={onSettings} />}
       {waiting && (
         <Ask
           title={t('app.leave_title')}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from './App'
 import { install, type Mock } from './mock/install'
+import { openSettings } from './testing'
 
 let mock: Mock
 beforeEach(() => {
@@ -148,8 +149,8 @@ test('only places with an API offer to post, and accounts can be disconnected in
   await user.selectOptions(how, 'api')
   await screen.findByText('Không có directory nào khớp bộ lọc.')
 
-  await go(/Cài đặt/)
-  const card = within(await screen.findByRole('region', { name: 'Tài khoản đăng bài' }))
+  const settings = await openSettings(user, 'Tài khoản đăng bài')
+  const card = within(settings.getByRole('region', { name: 'Tài khoản đăng bài' }))
   expect(await card.findByText(/^DEV · dev\.to · kết nối/)).toBeTruthy()
   await user.click(card.getByRole('button', { name: 'Ngắt kết nối: doigio (dev.to)' }))
   const ask = within(await screen.findByRole('dialog', { name: 'Ngắt kết nối doigio?' }))

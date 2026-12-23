@@ -1,9 +1,9 @@
-import { Coins, ExternalLink, Globe, LogIn, LogOut, RefreshCw, WifiOff, X } from 'lucide-react'
+import { ExternalLink, Globe, LogIn, LogOut, RefreshCw, X } from 'lucide-react'
 import { createContext, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, toFault, type adopt, type Fault, type seoaio } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
-import { Button, Checkbox, FaultNotice, IconButton, Loading, Notice, TextField, useFaultText } from '../ui/basics'
+import { Button, Checkbox, FaultNotice, Loading, Notice, TextField, useFaultText } from '../ui/basics'
 
 // The app works only when signed in to SEOAIO, for one workspace and one of its websites at a
 // time. Posts, conversations, links and directories belong to that website.
@@ -285,20 +285,15 @@ function SignOutButton({ onOut }: { onOut: (everywhere: boolean) => void }) {
   )
 }
 
-/** The workspace, the website to work on and the credits, at the top of the side bar. */
+/** The website to work on, at the top of the side bar. The workspace and its credits are at its foot. */
 export function WorkspaceBar({ leave }: { leave: (next: () => void) => void }) {
-  const { t, language } = useI18n()
-  const text = useFaultText()
-  const { overview, site, choose, reload, loading } = useAccount()
+  const { t } = useI18n()
+  const { overview, site, choose } = useAccount()
   const [error, setError] = useState<Fault>()
   const id = useId()
-  const credits = overview.credits
   return (
-    <div className="mb-5 space-y-2 px-1">
-      <p className="label-mono truncate px-1.5 text-faint" title={overview.account.workspaceName}>
-        {overview.account.workspaceName}
-      </p>
-      <label htmlFor={id} className="sr-only">
+    <div className="mb-5 space-y-1.5 px-1">
+      <label htmlFor={id} className="label-mono block truncate px-1.5 text-faint">
         {t('account.site')}
       </label>
       <select
@@ -319,20 +314,6 @@ export function WorkspaceBar({ leave }: { leave: (next: () => void) => void }) {
           </option>
         ))}
       </select>
-      <div className="flex items-center gap-2 px-1.5 text-[13px]">
-        {credits !== null && credits !== undefined ? (
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-soft">
-            <Coins aria-hidden className="size-3.5 shrink-0 text-accent" />
-            <span className="truncate">{t('account.credits', credits.toLocaleString(language))}</span>
-          </span>
-        ) : (
-          <span className="flex min-w-0 flex-1 items-start gap-1.5 leading-snug text-warn-text" title={overview.problem ? text({ code: overview.problem, args: [] }) : undefined}>
-            <WifiOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            <span>{t('account.offline')}</span>
-          </span>
-        )}
-        <IconButton label={t('account.reload')} icon={RefreshCw} disabled={loading} className={loading ? 'animate-spin' : ''} onClick={() => void reload()} />
-      </div>
       <FaultNotice fault={error} />
     </div>
   )

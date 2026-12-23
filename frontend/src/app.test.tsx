@@ -5,6 +5,7 @@ import { App } from './App'
 import { plain } from './directories/DirectoriesPage'
 import { readLines } from './links/LinksPage'
 import { install, type Mock } from './mock/install'
+import { accountButton, openSettings } from './testing'
 
 let mock: Mock
 beforeEach(() => {
@@ -16,11 +17,11 @@ const called = (name: string) => mock.calls.filter((c) => c.name === name)
 
 test('language and colors change at once and are saved', async () => {
   render(<App />)
-  await go(/Cài đặt/)
-  await user.click(await screen.findByRole('button', { name: 'English' }))
-  await screen.findByRole('heading', { name: 'Settings' })
+  const settings = await openSettings(user, 'Giao diện')
+  await user.click(settings.getByRole('button', { name: 'English' }))
+  await screen.findByRole('dialog', { name: 'Settings' })
   expect(document.documentElement.lang).toBe('en')
-  await user.click(screen.getByRole('button', { name: 'Dark' }))
+  await user.click(settings.getByRole('button', { name: 'Dark' }))
   await waitFor(() => expect(document.documentElement.dataset['theme']).toBe('dark'))
   expect(mock.data.settings).toEqual({ language: 'en', theme: 'dark' })
 })
@@ -122,13 +123,25 @@ test('a password is never filled in again, only replaced', async () => {
 
 test('every field and button of every part has a name', async () => {
   render(<App />)
-  for (const part of [/Đăng bài/, /Tìm cuộc trò chuyện/, /Directory/, /Theo dõi link/, /Website của tôi/, /Cài đặt/]) {
+  const named = (where: string, within: Pick<typeof screen, 'queryAllByRole'>) => {
+    for (const role of ['button', 'textbox', 'combobox', 'checkbox', 'menuitem', 'tab'] as const) {
+      const all = within.queryAllByRole(role).length
+      expect([where, role, within.queryAllByRole(role, { name: /\S/ }).length]).toEqual([where, role, all])
+    }
+  }
+  for (const part of [/Đăng bài/, /Tìm cuộc trò chuyện/, /Directory/, /Theo dõi link/, /Website của tôi/]) {
     await go(part)
     await waitFor(() => expect(screen.queryByRole('status', { name: /Đang tải/ })).toBeNull())
-    for (const role of ['button', 'textbox', 'combobox', 'checkbox'] as const) {
-      const all = screen.queryAllByRole(role).length
-      expect([part, role, screen.queryAllByRole(role, { name: /\S/ }).length]).toEqual([part, role, all])
-    }
+    named(String(part), screen)
+  }
+  await user.click(await accountButton())
+  named('menu', screen)
+  await user.keyboard('{Escape}')
+  const settings = await openSettings(user)
+  for (const tab of ['Tài khoản', 'Giao diện', 'Tài khoản đăng bài', 'Quyền riêng tư', 'Cập nhật']) {
+    await user.click(settings.getByRole('tab', { name: tab }))
+    await waitFor(() => expect(settings.queryByRole('status', { name: /Đang tải/ })).toBeNull())
+    named(tab, settings)
   }
 })
 

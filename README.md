@@ -61,7 +61,8 @@ Mỗi lần mở và khi bấm **Tải lại**, ứng dụng đọc tên không 
 
 - Chọn một website để làm việc. Không gian chỉ có một website thì ứng dụng chọn sẵn; chưa có website nào thì có nút mở trang thêm website trên SEOAIO. Đổi website ở đầu thanh bên; ứng dụng nhớ website đã chọn cho từng không gian làm việc.
 - Bài viết, cuộc trò chuyện, link theo dõi, hồ sơ directory và tiến độ directory thuộc về website đang chọn. Đổi website thì các trang đọc lại; nội dung chưa lưu thì ứng dụng hỏi trước.
-- Số credit của không gian làm việc hiện dưới tên website. Không kết nối được SEOAIO thì ứng dụng vẫn mở với danh sách website đã lưu và báo *Không kết nối được SEOAIO* thay cho số credit.
+- Tên không gian làm việc và số credit nằm ở nút tài khoản cuối thanh bên. Bấm vào thì mở menu: **Cài đặt** (⌘, trên macOS, Ctrl+, trên Windows và Linux), **Credit**, **Tải lại credit và website**, **Ngôn ngữ**, **Trợ giúp** (mở SEOAIO trên web, kiểm tra cập nhật, báo lỗi trên GitHub) và **Đăng xuất**. Cài đặt mở thành cửa sổ riêng với các mục Tài khoản (kèm nút **Nạp credit** mở trang thanh toán trên web), Giao diện, Tài khoản đăng bài, Quyền riêng tư và Cập nhật; trang đang làm dở bên dưới vẫn giữ nguyên.
+- Không kết nối được SEOAIO thì ứng dụng vẫn mở với danh sách website đã lưu; nút tài khoản báo *Ngoại tuyến* thay cho số credit, menu ghi rõ lý do.
 - SEOAIO báo khoá đã bị thu hồi thì ứng dụng xoá khoá, quên không gian làm việc và quay về màn hình đăng nhập kèm lý do.
 - Dữ liệu từ bản cũ (trước khi bắt buộc đăng nhập) chưa thuộc website nào. Ứng dụng đếm và hỏi; chỉ khi bấm **Chuyển vào …** mới chuyển: link và hồ sơ đi theo website có cùng tên miền, phần còn lại vào website đang chọn.
 - Muốn làm việc với không gian khác: đăng xuất rồi đăng nhập lại và chọn không gian đó trong trình duyệt.
@@ -82,7 +83,7 @@ Bài AI viết hiện kèm số ký tự so với giới hạn của nơi đó; 
 
 61 nơi trong danh sách nhận bài qua API, thuộc 15 loại. Ở các nơi này có nút **Đăng bài**:
 
-1. **Kết nối tài khoản** một lần cho mỗi loại và mỗi máy chủ. Thứ bạn nhập chỉ đi tới nơi đó để kiểm tra; khoá nhận về nằm trong keychain, không gửi lên SEOAIO. Kết nối lại thì khoá cũ bị xoá. Danh sách tài khoản và nút ngắt kết nối nằm ở trang Cài đặt; ngắt kết nối chỉ xoá khoá trên máy, muốn thu hồi hẳn thì thu hồi ở nơi đó.
+1. **Kết nối tài khoản** một lần cho mỗi loại và mỗi máy chủ. Thứ bạn nhập chỉ đi tới nơi đó để kiểm tra; khoá nhận về nằm trong keychain, không gửi lên SEOAIO. Kết nối lại thì khoá cũ bị xoá. Danh sách tài khoản và nút ngắt kết nối nằm ở Cài đặt › Tài khoản đăng bài; ngắt kết nối chỉ xoá khoá trên máy, muốn thu hồi hẳn thì thu hồi ở nơi đó.
 2. **Chọn bài**: bài AI đã viết cho nơi đó, hoặc **Dùng bài gốc** (không qua AI, không tốn credit, đổi sang định dạng của nơi đó). Sửa tiêu đề và nội dung ngay trong cửa sổ.
 3. **Chọn nơi đến** nếu nơi đó có: chuyên mục của diễn đàn, blog, cộng đồng. Địa chỉ trong danh sách có `?category=` thì chuyên mục đó được chọn sẵn.
 4. **Xem lại trước khi đăng**: ứng dụng lưu thay đổi rồi hiện đúng máy chủ nhận, tài khoản, nơi đến, tiêu đề, thẻ, nội dung và số ký tự sẽ gửi. Nơi đó từ chối điều gì (tiêu đề quá ngắn, quá dài, thiếu thẻ, bài dài quá giới hạn) thì ứng dụng báo trước, không gửi. Bài đã đăng ở đây rồi thì ứng dụng nói trước khi đăng lần nữa.

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from './App'
 import { install, type Mock } from './mock/install'
+import { openSettings } from './testing'
 
 let mock: Mock
 beforeEach(() => {
@@ -40,8 +41,7 @@ test('a newer version is offered and can wait', async () => {
   await user.click(notice.getByRole('button', { name: 'Để sau' }))
   expect(screen.queryByText(/Đã có SEOAIO Desktop/)).toBeNull()
   // The rest of the app works as before.
-  await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /Cài đặt/ }))
-  await screen.findByRole('heading', { name: 'Cài đặt' })
+  await openSettings(user)
   expect(called('App.CheckUpdate')).toHaveLength(1)
 })
 
@@ -74,14 +74,20 @@ test('Settings shows the version and checks on demand; a failed check at the sta
   await waitFor(() => expect(called('App.CheckUpdate')).toHaveLength(1))
   expect(screen.queryByRole('alert')).toBeNull()
 
-  await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /Cài đặt/ }))
-  const card = within((await screen.findByRole('heading', { name: 'Cập nhật' })).closest('section') as HTMLElement)
+  // Help leads to the same place.
+  await user.click(await screen.findByRole('button', { name: /^Xưởng Đồi Gió/ }))
+  await user.click(screen.getByRole('menuitem', { name: 'Trợ giúp' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Kiểm tra cập nhật' }))
+  const settings = within(await screen.findByRole('dialog', { name: 'Cài đặt' }))
+  expect(settings.getByRole('tab', { name: 'Cập nhật' }).getAttribute('aria-selected')).toBe('true')
+  const card = within(settings.getByRole('heading', { name: 'Cập nhật' }).closest('section') as HTMLElement)
   await card.findByText('Phiên bản 1.0.1')
   card.getByText('Không kết nối được GitHub để hỏi hoặc tải bản mới. Kiểm tra mạng rồi thử lại.')
   await user.click(card.getByRole('button', { name: 'Kiểm tra cập nhật' }))
   await card.findByText('Bạn đang dùng bản mới nhất.')
   expect(called('App.CheckUpdate')).toHaveLength(2)
-  screen.getByText(/Đến GitHub: khi mở ứng dụng/)
+  await user.click(settings.getByRole('tab', { name: 'Quyền riêng tư' }))
+  settings.getByText(/^Đến GitHub: .*khi bạn bấm Cập nhật ngay, để tải bản mới/)
 })
 
 test('"Cập nhật ngay" asks first, then installs the release, which the Go side checks again', async () => {

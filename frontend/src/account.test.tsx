@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { App } from './App'
 import { install, type Mock } from './mock/install'
+import { accountButton, fromMenu, openSettings } from './testing'
 
 let mock: Mock
 beforeEach(() => {
@@ -38,15 +39,31 @@ test('nothing opens before signing in, then the app works for the chosen website
   await user.click(screen.getByRole('button', { name: /Blog pha chế/ }))
   const side = await bar()
   expect(called('SEOAIO.ChooseSite')[0]?.args).toEqual(['s2'])
-  expect(side.getByText('Xưởng Đồi Gió')).toBeTruthy()
-  expect(side.getByText('1.250 credit')).toBeTruthy()
   expect((side.getByRole('combobox') as HTMLSelectElement).value).toBe('s2')
+  // The workspace and its credits are at the foot of the side bar.
+  expect((await accountButton()).textContent).toBe('XXưởng Đồi Gió1.250 credit')
+})
+
+test('signing out from the account menu lets go of unsaved text first, then goes back to the sign-in screen', async () => {
+  render(<App />)
+  await user.type(await screen.findByLabelText(/^Tiêu đề/), 'Bài mới')
+  await fromMenu(user, /^Đăng xuất/)
+  await user.click(within(await screen.findByRole('dialog', { name: /thay đổi/ })).getByRole('button', { name: 'Ở lại' }))
+  expect(screen.queryByRole('dialog', { name: 'Đăng xuất khỏi SEOAIO?' })).toBeNull()
+  expect((screen.getByLabelText(/^Tiêu đề/) as HTMLInputElement).value).toBe('Bài mới')
+
+  await fromMenu(user, /^Đăng xuất/)
+  await user.click(within(await screen.findByRole('dialog', { name: /thay đổi/ })).getByRole('button', { name: 'Bỏ thay đổi' }))
+  const ask = within(await screen.findByRole('dialog', { name: 'Đăng xuất khỏi SEOAIO?' }))
+  await user.click(ask.getByRole('button', { name: 'Đăng xuất' }))
+  await screen.findByRole('heading', { name: 'Đăng nhập SEOAIO để bắt đầu' })
+  expect(called('SEOAIO.SignOut')).toHaveLength(1)
 })
 
 test('signing out in Settings goes back to the sign-in screen', async () => {
   render(<App />)
-  await go(/Cài đặt/)
-  await user.click(await screen.findByRole('button', { name: 'Đăng xuất' }))
+  const settings = await openSettings(user)
+  await user.click(settings.getByRole('button', { name: 'Đăng xuất' }))
   const ask = within(await screen.findByRole('dialog', { name: 'Đăng xuất khỏi SEOAIO?' }))
   await user.click(ask.getByRole('button', { name: 'Đăng xuất' }))
   await screen.findByRole('heading', { name: 'Đăng nhập SEOAIO để bắt đầu' })
@@ -84,11 +101,13 @@ test('another website shows its own data, after asking about unsaved text', asyn
 test('without SEOAIO the app still opens, says so and can read again', async () => {
   mock.data.credits = null
   render(<App />)
-  const side = await bar()
-  expect(side.getByText('Không kết nối được SEOAIO')).toBeTruthy()
+  expect((await accountButton()).textContent).toContain('Ngoại tuyến')
+  await user.click(await accountButton())
+  await screen.findByText(/^Không kết nối được SEOAIO/)
+  expect(within(screen.getByRole('menu', { name: 'Tài khoản' })).getByRole('menuitem', { name: /^Credit/ }).textContent).toBe('Credit—')
   mock.data.credits = 900
-  await user.click(side.getByRole('button', { name: 'Tải lại' }))
-  await side.findByText('900 credit')
+  await user.click(screen.getByRole('menuitem', { name: 'Tải lại credit và website' }))
+  await waitFor(async () => expect((await accountButton()).textContent).toContain('900 credit'))
 })
 
 test('a workspace without websites says where to add one', async () => {

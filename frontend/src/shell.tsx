@@ -1,15 +1,20 @@
 import { createContext, use, useEffect, type ReactNode } from 'react'
 
-export type Part = 'posts' | 'talks' | 'directories' | 'links' | 'websites' | 'settings'
+export type Part = 'posts' | 'talks' | 'directories' | 'links' | 'websites'
+
+/** The parts of the window of settings. */
+export type SettingsSection = 'account' | 'appearance' | 'publish' | 'privacy' | 'update'
 
 export interface Shell {
   go: (part: Part) => void
   /** Runs next now, or after the person agreed to lose unsaved changes. */
   leave: (next: () => void) => void
   setUnsaved: (unsaved: boolean) => void
+  /** Opens the window of settings, above the page, which stays as it is. */
+  settings: (at?: SettingsSection) => void
 }
 
-export const ShellContext = createContext<Shell>({ go: () => {}, leave: (next) => next(), setUnsaved: () => {} })
+export const ShellContext = createContext<Shell>({ go: () => {}, leave: (next) => next(), setUnsaved: () => {}, settings: () => {} })
 export const useShell = () => use(ShellContext)
 
 /** Tells the frame of the app that there is something to lose. */

@@ -1,5 +1,7 @@
 import { AlertTriangle, Check, ChevronDown, CircleAlert, Copy, Info, LoaderCircle, type LucideIcon } from 'lucide-react'
 import {
+  createContext,
+  use,
   useEffect,
   useId,
   useRef,
@@ -255,10 +257,18 @@ export function Empty({ icon: Icon, children, action }: { icon: LucideIcon; chil
   )
 }
 
+const CardLook = createContext<'box' | 'flat'>('box')
+
+/** Cards inside a window of their own: no frame, a line between two of them. */
+export function FlatCards({ children }: { children: ReactNode }) {
+  return <CardLook value="flat">{children}</CardLook>
+}
+
 export function Card({ title, hint, actions, children, className = '' }: { title?: string; hint?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
   const id = useId()
+  const look = use(CardLook) === 'flat' ? 'border-t border-line py-6 first:border-t-0 first:pt-0 last:pb-0' : 'rounded-lg border border-line bg-page p-5'
   return (
-    <section aria-labelledby={title ? id : undefined} className={`rounded-lg border border-line bg-page p-5 ${className}`}>
+    <section aria-labelledby={title ? id : undefined} className={`${look} ${className}`}>
       {title && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div>

@@ -1,61 +1,109 @@
-import { LogOut } from 'lucide-react'
+import { ExternalLink, LogOut, RefreshCw, WifiOff } from 'lucide-react'
 import { useState } from 'react'
 import { useAccount } from '../account/Account'
-import { api, type seoaio } from '../api'
+import { api } from '../api'
+import { useAction } from '../hooks'
 import { useI18n } from '../i18n'
-import { Button, Card } from '../ui/basics'
+import { useShell } from '../shell'
+import { Button, Card, FaultNotice, Notice, useFaultText } from '../ui/basics'
 import { Ask } from '../ui/dialogs'
 
+/** The page of the workspace on the website of SEOAIO, in the language of the app. */
+export function webPage(server: string, workspaceId: string, language: string, path = '') {
+  return `${server}${language === 'en' ? '/en' : ''}/app/${workspaceId}${path}`
+}
+
 /**
- * The SEOAIO account of this app. Signing in happens before the app opens; the app never sees
- * the password, and its own key stays in the keychain.
+ * The SEOAIO account of this app and the credits of its workspace. Signing in happens before the
+ * app opens; the app never sees the password, and its own key stays in the keychain.
  */
 export function SeoaioCard() {
-  const { t } = useI18n()
-  const { overview, signedOut } = useAccount()
+  const { t, language, dateTime } = useI18n()
+  const text = useFaultText()
+  const { overview, reload, loading } = useAccount()
+  const open = useAction(api.app.Open)
+  const account = overview.account
+  const credits = overview.credits
   return (
-    <Card title={t('seoaio.heading')} hint={t('seoaio.hint')}>
-      <SignedIn account={overview.account} onOut={signedOut} />
-    </Card>
+    <>
+      <Card title={t('seoaio.heading')} hint={t('seoaio.hint')}>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2">
+          <dt className="text-soft">{t('seoaio.workspace')}</dt>
+          <dd className="font-medium break-words">{account.workspaceName}</dd>
+          <dt className="text-soft">{t('seoaio.server')}</dt>
+          <dd className="font-mono text-[13px] break-all">{account.server}</dd>
+          <dt className="text-soft">{t('seoaio.device')}</dt>
+          <dd className="break-words">{account.device}</dd>
+          {account.signedInAt && (
+            <>
+              <dt className="text-soft">{t('seoaio.since')}</dt>
+              <dd>{dateTime(account.signedInAt)}</dd>
+            </>
+          )}
+        </dl>
+      </Card>
+      <Card title={t('account.credits_title')} hint={t('account.credits_hint')}>
+        <div className="space-y-3">
+          {credits !== null && credits !== undefined ? (
+            <p className="text-2xl font-semibold tracking-tight">{t('account.credits', credits.toLocaleString(language))}</p>
+          ) : (
+            <Notice tone="warn">
+              <span className="inline-flex items-center gap-1.5">
+                <WifiOff aria-hidden className="size-3.5 shrink-0" />
+                {overview.problem ? text({ code: overview.problem, args: [] }) : t('account.offline')}
+              </span>
+            </Notice>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button icon={RefreshCw} busy={loading} onClick={() => void reload()}>
+              {t('account.reload')}
+            </Button>
+            <Button icon={ExternalLink} onClick={() => void open.run(webPage(account.server, account.workspaceId, language, '/billing'))}>
+              {t('account.buy')}
+            </Button>
+          </div>
+          <FaultNotice fault={open.error} />
+        </div>
+      </Card>
+      <Card title={t('seoaio.sign_out')} hint={t('seoaio.other_workspace')}>
+        <SignOut />
+      </Card>
+    </>
   )
 }
 
-function SignedIn({ account, onOut }: { account: seoaio.Account; onOut: (everywhere: boolean) => void }) {
-  const { t, dateTime } = useI18n()
+/** Signs out after asking, and after the page let go of what is not saved. */
+export function useSignOut() {
+  const { signedOut } = useAccount()
+  const { leave } = useShell()
   const [asking, setAsking] = useState(false)
+  const { t } = useI18n()
+  const ask = () => leave(() => setAsking(true))
+  const dialog = asking && (
+    <Ask
+      title={t('seoaio.sign_out_title')}
+      text={t('seoaio.sign_out_text')}
+      yes={t('seoaio.sign_out')}
+      onNo={() => setAsking(false)}
+      onYes={async () => {
+        const out = await api.seoaio.SignOut()
+        setAsking(false)
+        signedOut(out.everywhere)
+      }}
+    />
+  )
+  return { ask, dialog }
+}
+
+function SignOut() {
+  const { t } = useI18n()
+  const { ask, dialog } = useSignOut()
   return (
-    <div className="space-y-4">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2">
-        <dt className="text-soft">{t('seoaio.workspace')}</dt>
-        <dd className="font-medium break-words">{account.workspaceName}</dd>
-        <dt className="text-soft">{t('seoaio.server')}</dt>
-        <dd className="font-mono text-[13px] break-all">{account.server}</dd>
-        <dt className="text-soft">{t('seoaio.device')}</dt>
-        <dd className="break-words">{account.device}</dd>
-        {account.signedInAt && (
-          <>
-            <dt className="text-soft">{t('seoaio.since')}</dt>
-            <dd>{dateTime(account.signedInAt)}</dd>
-          </>
-        )}
-      </dl>
-      <p className="text-[13px] text-soft">{t('seoaio.other_workspace')}</p>
-      <Button icon={LogOut} onClick={() => setAsking(true)}>
+    <>
+      <Button icon={LogOut} onClick={ask}>
         {t('seoaio.sign_out')}
       </Button>
-      {asking && (
-        <Ask
-          title={t('seoaio.sign_out_title')}
-          text={t('seoaio.sign_out_text')}
-          yes={t('seoaio.sign_out')}
-          onNo={() => setAsking(false)}
-          onYes={async () => {
-            const out = await api.seoaio.SignOut()
-            setAsking(false)
-            onOut(out.everywhere)
-          }}
-        />
-      )}
-    </div>
+      {dialog}
+    </>
   )
 }
