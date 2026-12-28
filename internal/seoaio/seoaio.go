@@ -206,8 +206,10 @@ type Service struct {
 	Places   Places
 	Posts    Posts
 	Profiles Profiles
-	Desk     Desk
-	Now      func() time.Time
+	// Tools are the AI tools on this computer, which write without SEOAIO.
+	Tools Tools
+	Desk  Desk
+	Now   func() time.Time
 	// Device names this computer on SEOAIO.
 	Device func() string
 

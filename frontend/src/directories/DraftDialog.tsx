@@ -1,6 +1,7 @@
-import { ExternalLink, LogIn, RotateCw, Sparkles } from 'lucide-react'
+import { ExternalLink, LogIn, RotateCw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { isSignedOut, useAccount } from '../account/Account'
+import { toolIds, toolNames, ToolNote, usable, useTools, type ToolId } from '../assist/tools'
 import { api, type directory, type seoaio } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
@@ -15,7 +16,8 @@ export const FromProfile = ''
  * The AI of SEOAIO writes for one place: about the website, from its profile, or from one of
  * the person's posts. The price comes first and costs nothing; the person then has it written,
  * and SEOAIO charges what was written. The token of a price is good for one attempt, for the
- * same source, place and wish.
+ * same source, place and wish. Instead of SEOAIO, an AI tool on this computer can write; that
+ * has no price and costs no credits.
  */
 export function DraftDialog({ place, onClose }: { place: directory.Directory; onClose: () => void }) {
   const { t, language, languageName } = useI18n()
@@ -26,6 +28,8 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
   const [from, setFrom] = useState<'profile' | 'post'>('profile')
   const [chosen, setChosen] = useState('')
   const [wish, setWish] = useState('')
+  const [writer, setWriter] = useState<ToolId | 'seoaio'>('seoaio')
+  const tools = useTools(writer !== 'seoaio')
   const [latest, setLatest] = useState<seoaio.Draft>()
 
   const postId = from === 'profile' ? FromProfile : chosen || posts.data?.[0]?.id || ''
@@ -50,18 +54,20 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
   const wait = useAction(async () => finish(await api.seoaio.WaitDraft(place.id, postId)))
   // The answer of a refused attempt stays in sight while the next price comes.
   const ask = useAction(async () => setPriced({ asked, review: await api.seoaio.ReviewDraft(place.id, postId, wish) }))
-  const busy = write.busy || wait.busy
+  const make = useAction(async (tool: ToolId) => finish(await api.assistants.WriteDraft(tool, place.id, postId, wish)))
+  const busy = write.busy || wait.busy || make.busy
 
   // The price follows what would be written; a wish is priced once the person stops typing.
   useEffect(() => {
-    if (!ready || busy || review || ask.busy || ask.error || shown?.state === 'writing') return
+    if (writer !== 'seoaio' || !ready || busy || review || ask.busy || ask.error || shown?.state === 'writing') return
     const timer = setTimeout(() => void ask.run(), 500)
     return () => clearTimeout(timer)
-  }, [ready, busy, review, ask, shown?.state])
+  }, [writer, ready, busy, review, ask, shown?.state])
   const change = (next: () => void) => {
     next()
     ask.clear()
     write.clear()
+    make.clear()
   }
 
   const gone = [posts.error, drafts.error, ask.error, write.error, wait.error].find(isSignedOut)
@@ -70,7 +76,13 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
   const thin = from === 'profile' && profile.data !== undefined && !profile.data.short.trim() && !profile.data.long.trim()
 
   let action = null
-  if (gone) {
+  if (make.busy) {
+    action = (
+      <Button icon={Square} onClick={() => void api.assistants.Stop()}>
+        {t('assist.stop')}
+      </Button>
+    )
+  } else if (gone) {
     action = (
       <Button kind="primary" icon={LogIn} onClick={() => lost(gone)}>
         {t('account.sign_in_again')}
@@ -80,6 +92,12 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
     action = (
       <Button kind="primary" icon={RotateCw} onClick={() => void wait.run()}>
         {t('draft.wait_again')}
+      </Button>
+    )
+  } else if (writer !== 'seoaio') {
+    action = (
+      <Button kind="primary" icon={Sparkles} disabled={!ready || busy || !usable(tools.data?.tools.find((x) => x.id === writer))} onClick={() => void make.run(writer)}>
+        {t('assist.write', toolNames[writer])}
       </Button>
     )
   } else if (ready) {
@@ -111,6 +129,13 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
         </p>
       </div>
       <FaultNotice fault={posts.error ?? drafts.error} retry={() => void Promise.all([posts.reload(), drafts.reload()])} />
+      <Segments
+        label={t('assist.tool')}
+        value={writer}
+        onChange={(v) => !busy && change(() => setWriter(v))}
+        options={[{ value: 'seoaio' as const, label: t('assist.seoaio') }, ...toolIds.map((value) => ({ value, label: toolNames[value] }))]}
+      />
+      {writer !== 'seoaio' && <ToolNote id={writer} tools={tools} />}
       <Segments
         label={t('draft.from')}
         value={from}
@@ -144,13 +169,14 @@ export function DraftDialog({ place, onClose }: { place: directory.Directory; on
         />
       )}
       {ask.error ? <FaultNotice fault={ask.error} retry={() => void ask.run()} /> : <FaultNotice fault={wait.error} />}
-      {review && !busy && (
+      {writer === 'seoaio' && review && !busy && (
         <p className={`text-[13px] ${short ? 'font-medium text-warn-text' : 'text-soft'}`}>
           {short ? t('draft.short') : t('draft.price', number(review.price.expected), number(review.price.hold))}
         </p>
       )}
       <FaultNotice fault={write.error} />
-      {busy && <Loading>{t('draft.writing')}</Loading>}
+      {make.error?.code === 'assistant.stopped' ? <Notice>{t('error.assistant.stopped')}</Notice> : <FaultNotice fault={make.error} />}
+      {busy && <Loading>{make.busy && writer !== 'seoaio' ? t('draft.writing_tool', toolNames[writer]) : t('draft.writing')}</Loading>}
       {!busy && shown && <Written draft={shown} place={place} />}
     </Dialog>
   )
@@ -168,7 +194,7 @@ function Written({ draft: d, place }: { draft: seoaio.Draft; place: directory.Di
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{t('draft.result')}</h3>
         <p className="text-[13px] text-soft">
-          {t('draft.when', dateTime(d.updatedAt))} · {t('draft.cost', number(d.credits))}
+          {t('draft.when', dateTime(d.updatedAt))} · {d.tool ? t('draft.by_tool', toolNames[d.tool]) : t('draft.cost', number(d.credits))}
         </p>
       </header>
       {d.title && (

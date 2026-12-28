@@ -27,7 +27,6 @@ import (
 	"seoaio/desktop/internal/secret/secrettest"
 	"seoaio/desktop/internal/settings"
 	"seoaio/desktop/internal/store/storetest"
-	"seoaio/desktop/internal/talk"
 	"seoaio/desktop/internal/update"
 	"seoaio/desktop/internal/website"
 	"seoaio/desktop/internal/wordpress/wptest"
@@ -85,14 +84,17 @@ func TestNothingWithoutAWebsite(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"Posts.List": func() error { _, err := b.Posts.List(); return err },
 		"Posts.Save": func() error { _, err := b.Posts.Save(post.Input{Title: "x"}); return err },
-		"Talks.List": func() error { _, err := b.Talks.List(); return err },
 		"Links.Add": func() error {
 			_, err := b.Links.Add([]link.NewLink{{Source: "https://a.vn", Target: "https://b.vn"}})
 			return err
 		},
-		"Links.Check":  func() error { _, err := b.Links.CheckAll(); return err },
-		"Dirs.List":    func() error { _, err := b.Directories.List(); return err },
-		"Dirs.Profile": func() error { _, err := b.Directories.Profile(); return err },
+		"Links.Check":           func() error { _, err := b.Links.CheckAll(); return err },
+		"Dirs.List":             func() error { _, err := b.Directories.List(); return err },
+		"Assistants.Chat":       func() error { _, err := b.Assistants.Chat("claude", Message{Text: "x"}); return err },
+		"Assistants.Rules":      func() error { _, err := b.Assistants.Rules(); return err },
+		"Assistants.SaveRules":  func() error { return b.Assistants.SaveRules("x") },
+		"Assistants.WriteDraft": func() error { _, err := b.Assistants.WriteDraft("claude", "how-kteam", "", ""); return err },
+		"Dirs.Profile":          func() error { _, err := b.Directories.Profile(); return err },
 	} {
 		require.Equal(t, "seoaio.not_signed_in", fault.CodeOf(call()), name)
 	}
@@ -124,10 +126,12 @@ func TestVersionIsTheOneOfTheRelease(t *testing.T) {
 // change only the key of this app.
 // App.CheckUpdate only reads the list of releases on GitHub; App.InstallUpdate reads it again
 // and installs the newest release, from GitHub, when its signature is right. SEOAIO.Overview
-// only reads the workspace; ChooseSite and Adopt change only this computer.
+// only reads the workspace; ChooseSite and Adopt change only this computer. Assistants start
+// an AI tool of the person, which sends the material of one text to its maker.
 func TestWhatTheInterfaceCanCall(t *testing.T) {
 	want := []string{
 		"App.CheckUpdate", "App.Info", "App.InstallUpdate", "App.Open", "App.OpenDataDir", "App.SaveSettings", "App.Settings",
+		"Assistants.CancelSignIn", "Assistants.Chat", "Assistants.ChooseProfile", "Assistants.List", "Assistants.Rules", "Assistants.SaveRules", "Assistants.SignIn", "Assistants.Stop", "Assistants.WriteDraft",
 		"Directories.Accounts", "Directories.CopyPassword", "Directories.Delete", "Directories.DeleteAccount", "Directories.Export", "Directories.Import",
 		"Directories.List", "Directories.NewPassword", "Directories.PickLogo", "Directories.Profile", "Directories.Register", "Directories.Save", "Directories.SaveAccount",
 		"Directories.SaveMark", "Directories.SaveProfile",
@@ -137,7 +141,6 @@ func TestWhatTheInterfaceCanCall(t *testing.T) {
 		"Publish.Send", "Publish.Targets",
 		"SEOAIO.Adopt", "SEOAIO.CancelSignIn", "SEOAIO.ChooseSite", "SEOAIO.Drafts", "SEOAIO.EditDraft", "SEOAIO.Overview", "SEOAIO.OwnDraft", "SEOAIO.ReviewDraft", "SEOAIO.ReviewLinks",
 		"SEOAIO.SendLinks", "SEOAIO.SignIn", "SEOAIO.SignOut", "SEOAIO.Status", "SEOAIO.WaitDraft", "SEOAIO.WriteDraft",
-		"Talks.Build", "Talks.Delete", "Talks.Languages", "Talks.List", "Talks.Save",
 		"Websites.Delete", "Websites.List", "Websites.Save", "Websites.Test",
 	}
 	b, _, _ := start(t)
@@ -390,14 +393,10 @@ func TestOpenOnlyWebAddresses(t *testing.T) {
 	require.Empty(t, h.opened)
 
 	require.NoError(t, b.App.Open("https://vi.wikipedia.org/wiki/Cà_phê_(cây)?q=a b;c&x=phê!#p"))
-	list, err := b.Talks.Build(talk.Query{Keyword: "cà phê (rang) ~ 100%", Language: "vi"})
-	require.NoError(t, err)
-	for _, s := range list {
-		require.NoError(t, b.App.Open(s.URL))
-	}
+	require.NoError(t, b.App.Open("https://www.google.com/search?q=\"cà phê (rang)\" ~ 100%25 site:voz.vn|tinhte.vn"))
 	// Wails 2.17 silently opens nothing when an address holds one of these characters.
 	refused := regexp.MustCompile("[;\\|`$\\\\<>*{}\\[\\]()~! \\t\\n\\r]|[^\\x21-\\x7e]")
-	require.Len(t, h.opened, len(list)+1)
+	require.Len(t, h.opened, 2)
 	for _, address := range h.opened {
 		require.False(t, refused.MatchString(address), address)
 	}

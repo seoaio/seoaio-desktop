@@ -1,5 +1,5 @@
 import builtin from '../../../internal/directory/directories.json'
-import type { adopt, directory, fault, link, post, register, seoaio, settings, talk, update, website } from '../api'
+import type { adopt, assistant, bridge, directory, fault, link, post, register, seoaio, settings, update, website } from '../api'
 import { publishing, type PublishData } from './publish'
 
 // Stands in for the Go side in a normal browser and in tests. It keeps invented data in
@@ -33,7 +33,6 @@ export interface Mock {
 interface Data extends PublishData {
   websites: website.Website[]
   posts: post.Post[]
-  threads: talk.Thread[]
   links: link.Link[]
   own: directory.Directory[]
   marks: Record<string, directory.Mark>
@@ -54,6 +53,10 @@ interface Data extends PublishData {
   earlier: adopt.Counts
   /** Posts SEOAIO wrote for one place. */
   drafts: seoaio.Draft[]
+  /** The AI tools on this computer. */
+  tools: assistant.Overview
+  /** The writing rules of each website. */
+  rules: Record<string, string>
 }
 
 const signedOut: seoaio.Account = { signedIn: false, server: 'https://seoaio.example', allowLocal: false, workspaceId: '', workspaceName: '', device: '', signedInAt: null }
@@ -73,7 +76,31 @@ const workspaceSites: seoaio.Site[] = [
   { id: 's2', name: 'Blog pha chế', domain: 'blog.phache.example', url: 'https://blog.phache.example' },
 ]
 
-const nothingEarlier: adopt.Counts = { posts: 0, threads: 0, links: 0, websites: 0 }
+const nothingEarlier: adopt.Counts = { posts: 0, links: 0, websites: 0 }
+
+/** Claude Code is ready with two accounts, Cursor waits for a sign-in, Antigravity is not here. */
+const exampleTools = (): assistant.Overview => ({
+  last: '',
+  tools: [
+    {
+      id: 'claude',
+      name: 'Claude Code',
+      state: 'ready',
+      account: 'lan@doigio.example',
+      plan: 'max',
+      page: 'https://code.claude.com/docs/en/setup',
+      command: 'claude auth login',
+      switched: false,
+      profiles: [
+        { name: '', dir: '' },
+        { name: 'congty', dir: '/Users/lan/.claude-congty' },
+      ],
+      profile: '',
+    },
+    { id: 'cursor', name: 'Cursor', state: 'signed_out', account: '', plan: '', page: 'https://cursor.com/cli', command: 'cursor-agent login', switched: false, profiles: [], profile: '' },
+    { id: 'antigravity', name: 'Antigravity', state: 'missing', account: '', plan: '', page: 'https://antigravity.google/docs/cli/install', command: '', switched: false, profiles: [], profile: '' },
+  ],
+})
 
 /** The newest release on GitHub. "?update=newer" or "?update=required" shows the other cases. */
 const release = (kind: string | null): update.Release => {
@@ -118,7 +145,7 @@ const catalogDefaults: directory.Directory = {
 
 const freePlan: seoaio.Plan = { code: 'free', name: 'Free', paid: false }
 
-const noProfile: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
+const noProfile: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '', contact: '' }
 
 export const site = (id: string, part: Partial<website.Website> = {}): website.Website => ({
   id,
@@ -136,11 +163,10 @@ export const site = (id: string, part: Partial<website.Website> = {}): website.W
 const empty = (): Data => ({
   websites: [],
   posts: [],
-  threads: [],
   links: [],
   own: [],
   marks: {},
-  settings: { language: 'vi', theme: 'light' },
+  settings: { language: 'vi', theme: 'light', autoSend: false },
   account: signedIn,
   release: release(null),
   sites: workspaceSites.slice(0, 1),
@@ -152,6 +178,8 @@ const empty = (): Data => ({
   email: '',
   earlier: nothingEarlier,
   drafts: [],
+  tools: exampleTools(),
+  rules: {},
   accounts: [],
   publications: [],
 })
@@ -172,6 +200,7 @@ const example = (): Data => ({
       email: 'lienhe@doigio.example',
       note: '',
       passwordSet: true,
+      joined: true,
       password: 'k7#Hm2-pQx9!vRb4@Lzt',
       createdAt: ago(400),
       updatedAt: ago(400),
@@ -186,14 +215,17 @@ const example = (): Data => ({
       phone: '0263 000 0000',
       address: '12 đường Ví Dụ, Đà Lạt',
       logoPath: '',
+      contact: '',
     },
   },
   email: 'lan@doigio.example',
   earlier: nothingEarlier,
   drafts: [],
+  tools: exampleTools(),
+  rules: {},
   accounts: [],
   publications: [],
-  settings: { language: (new URLSearchParams(location.search).get('lang') ?? 'vi') as 'vi', theme: (new URLSearchParams(location.search).get('theme') ?? 'light') as 'light' },
+  settings: { language: (new URLSearchParams(location.search).get('lang') ?? 'vi') as 'vi', theme: (new URLSearchParams(location.search).get('theme') ?? 'light') as 'light', autoSend: false },
   websites: [
     site('w1', { name: 'Cà phê Đồi Gió', url: 'https://doigio.example' }),
     site('w2', { name: 'Blog pha chế', url: 'https://blog.phache.example' }),
@@ -234,41 +266,6 @@ const example = (): Data => ({
       versions: [],
       createdAt: ago(200),
       updatedAt: ago(190),
-    },
-  ],
-  threads: [
-    {
-      id: 't1',
-      siteId: 's1',
-      url: 'https://voz.vn/t/xin-tu-van-may-pha-ca-phe-duoi-5-trieu.1/',
-      title: 'Xin tư vấn máy pha cà phê dưới 5 triệu',
-      keyword: 'máy pha cà phê',
-      state: 'to_answer',
-      reply: 'Với 5 triệu thì nên chia ngân sách: máy xay tốt quan trọng hơn máy pha.\nMình đang dùng phin và V60, ngày hai ly thì vẫn ổn.',
-      createdAt: ago(8),
-      updatedAt: ago(3),
-    },
-    {
-      id: 't2',
-      siteId: 's1',
-      url: 'https://www.reddit.com/r/Coffee/comments/example',
-      title: 'Is Cầu Đất arabica worth trying?',
-      keyword: 'Vietnam arabica',
-      state: 'to_answer',
-      reply: '',
-      createdAt: ago(9),
-      updatedAt: ago(9),
-    },
-    {
-      id: 't3',
-      siteId: 's1',
-      url: 'https://tinhte.vn/thread/example',
-      title: 'Bảo quản hạt cà phê sau khi mở gói',
-      keyword: 'bảo quản cà phê',
-      state: 'answered',
-      reply: 'Hũ kín, tránh nắng, dùng trong ba tuần.',
-      createdAt: ago(80),
-      updatedAt: ago(70),
     },
   ],
   links: [
@@ -383,6 +380,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
   let count = 0
   let token = ''
   let draftToken = ''
+  let stopped = false
   const id = () => `new${++count}`
   const now = () => new Date().toISOString()
   const find = <T extends { id: string }>(list: T[], key: string, code: string): T => list.find((x) => x.id === key) ?? fail(code)
@@ -597,31 +595,13 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       MarkPlaced: (postId: string, websiteId: string, url: string) =>
         changeVersion(postId, { ...version(postId, websiteId), state: url ? 'placed' : 'open', remoteUrl: url, sentAt: url ? now() : null }),
     },
-    Talks: {
-      Languages: () => ['de', 'en', 'es', 'fr', 'ja', 'ko', 'vi'],
-      Build: (q: talk.Query): talk.Search[] =>
-        [
-          ['questions', 'Google', `${q.keyword} ("có ai" OR "nên mua" OR "xin tư vấn" OR "cho hỏi")`],
-          ['forums', 'Google', `${q.keyword} (inurl:forum OR inurl:threads OR inurl:viewtopic)`],
-          ['reddit', 'Google', `${q.keyword} site:reddit.com`],
-          ['local_forums', 'Google', `${q.keyword} (site:voz.vn OR site:tinhte.vn)`],
-          ['questions', 'Bing', `${q.keyword} ("có ai" OR "nên mua")`],
-          ['inside', 'Quora', q.keyword],
-        ].map(([name = '', place = '', query = ''], i) => ({ name, place, query, url: `https://search.example/${i}?q=${encodeURIComponent(query)}` })),
-      List: () => data.threads.filter((x) => x.siteId === here()),
-      Save: (x: talk.Input) => {
-        if (!x.url.trim()) fail('address.invalid')
-        const old = data.threads.find((o) => o.id === x.id)
-        return put(data.threads, { ...x, id: x.id || id(), siteId: here(), title: x.title || x.url, createdAt: old?.createdAt ?? now(), updatedAt: now() })
-      },
-      Delete: (key: string) => drop(data.threads, key),
-    },
     Directories: {
       List: () =>
         places().map((d) => ({
           ...d,
           mark: data.marks[`${here()}/${d.id}`] ?? { state: 'to_do', day: '' },
           accounts: data.placeAccounts.filter((a) => a.siteId === here() && a.directoryId === d.id).length,
+          joined: data.placeAccounts.filter((a) => a.siteId === here() && a.directoryId === d.id && a.joined).length,
         })),
       Save: (d: directory.Input) => put(data.own, { ...catalogDefaults, ...d, kind: d.kind || 'directory', id: d.id || id(), name: d.name || new URL(d.url).host, own: true }),
       Delete: (key: string) => {
@@ -649,6 +629,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
           note: a.note.trim(),
           password: a.password || old?.password || '',
           passwordSet: Boolean(a.password || old?.passwordSet),
+          joined: old?.joined ?? true,
           createdAt: old?.createdAt ?? now(),
           updatedAt: now(),
         }
@@ -670,7 +651,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       NewPassword: () => `Xy7#mQ${++count}-vRb4@Lzt!pHk9Ta`.slice(0, 20),
       SaveMark: (key: string, mark: directory.Mark) => void (data.marks[`${here()}/${key}`] = { state: mark.state, day: mark.day }),
       // Go opens the place in its own browser and fills in the form there; nothing opens here.
-      Register: (directoryId: string, accountId: string, _: register.Words): register.Result => {
+      Register: (directoryId: string, accountId: string, _: boolean, __: register.Words): register.Result => {
         const site = here()
         const place = places().find((d) => d.id === directoryId) ?? fail('directory.not_found')
         const there = data.placeAccounts.filter((a) => a.siteId === site && a.directoryId === place.id)
@@ -694,6 +675,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
             email,
             note: '',
             passwordSet: true,
+            joined: false,
             password: `Xy7#mQ${count}-vRb4@Lzt!pHk9Ta`.slice(0, 20),
             createdAt: now(),
             updatedAt: now(),
@@ -711,6 +693,75 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
       PickLogo: () => '/Users/ban/Pictures/logo.png',
       Import: () => ({ added: 12, known: 3, skipped: [{ line: 7, problem: { code: 'address.invalid', args: [] } }] }),
       Export: () => '/Users/ban/Documents/seoaio-directory.csv',
+    },
+    Assistants: {
+      List: () => data.tools,
+      SignIn: async (key: string) => {
+        const tool = data.tools.tools.find((x) => x.id === key) ?? fail('assistant.unknown')
+        stopped = false
+        await wait(delay * 4) // the person signs in in the browser
+        if (stopped) fail('assistant.stopped')
+        Object.assign(tool, { state: 'ready', account: 'lan@doigio.example' })
+        return tool
+      },
+      CancelSignIn: () => {
+        stopped = true
+      },
+      ChooseProfile: (key: string, dir: string) => {
+        const tool = data.tools.tools.find((x) => x.id === key) ?? fail('assistant.unknown')
+        return Object.assign(tool, { profile: dir, account: dir ? 'congty@doigio.example' : 'lan@doigio.example' })
+      },
+      Rules: () => data.rules[data.site] ?? '',
+      SaveRules: (rules: string) => {
+        data.rules[data.site] = rules.trim()
+      },
+      // Writes a post where there is none, and otherwise puts capitals on the first line.
+      Chat: async (key: string, m: bridge.Message): Promise<assistant.Answer> => {
+        stopped = false
+        const none = { body: '', changes: [], title: '', tags: [], missed: 0 }
+        for (const reply of ['Đang', 'Đang xem']) {
+          await wait(delay * 2)
+          mock.emit('assistant:writing', { reply, body: '' })
+        }
+        await wait(delay * 2)
+        if (stopped) fail('assistant.stopped')
+        data.tools.last = key
+        if (m.text.endsWith('?')) return { ...none, reply: 'Bài còn thiếu **giá** và thời gian pha.' }
+        if (!m.body.trim()) {
+          return { ...none, reply: 'Mình đã viết bài theo yêu cầu.', title: 'Bài do AI soạn', body: `Bài mới theo yêu cầu: ${m.text}\n\n## Chuẩn bị\n\n- Phễu V60\n- Giấy lọc`, tags: ['cà phê', 'hướng dẫn'] }
+        }
+        const old = m.body.split('\n')[0] ?? ''
+        return { ...none, reply: 'Mình đã sửa câu mở bài.', changes: [{ old, new: `${old} Rõ hơn rồi.` }] }
+      },
+      WriteDraft: async (key: seoaio.Draft['tool'], directoryId: string, postId: string, instruction: string): Promise<seoaio.Draft> => {
+        const { o } = order(directoryId, postId, instruction)
+        const earlier = data.drafts.find((d) => d.siteId === o.siteId && d.directoryId === directoryId && d.postId === postId)
+        if (earlier?.state === 'writing') fail('draft.writing')
+        stopped = false
+        await wait(delay * 6)
+        if (stopped) fail('assistant.stopped')
+        data.tools.last = key
+        const d: seoaio.Draft = {
+          siteId: o.siteId,
+          directoryId,
+          postId,
+          postTitle: o.post?.title ?? '',
+          taskId: '',
+          state: 'done',
+          ...written(o),
+          format: o.place.format as seoaio.Draft['format'],
+          maxLength: o.place.maxLength,
+          credits: 0,
+          tool: key,
+          problem: '',
+          updatedAt: now(),
+        }
+        data.drafts = [d, ...data.drafts.filter((x) => x !== earlier)]
+        return d
+      },
+      Stop: () => {
+        stopped = true
+      },
     },
     SEOAIO: {
       Status: () => data.account,
@@ -793,6 +844,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
           format: o.place.format as seoaio.Draft['format'],
           maxLength: o.place.maxLength,
           credits,
+          tool: '',
           problem: '',
           updatedAt: now(),
         }
@@ -834,6 +886,7 @@ export function install({ empty: isEmpty = false, signedOut: out = false } = {})
           characters: [...(place.format === 'html' ? body.replace(/<[^>]+>/g, '') : body)].length,
           maxLength: place.maxLength,
           credits: 0,
+          tool: '',
           problem: '',
           updatedAt: now(),
         }

@@ -47,7 +47,7 @@ func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	marks, accounts := map[string]Mark{}, map[string]int{}
+	marks, accounts := map[string]Mark{}, map[string]AccountCount{}
 	if siteID != "" {
 		if marks, err = s.Repo.Marks(ctx, siteID); err != nil {
 			return nil, err
@@ -65,7 +65,7 @@ func (s *Service) List(ctx context.Context, siteID string) ([]Entry, error) {
 		if !ok {
 			m = Mark{State: ToDo}
 		}
-		out = append(out, Entry{Directory: d, Mark: m, Accounts: accounts[d.ID]})
+		out = append(out, Entry{Directory: d, Mark: m, Accounts: accounts[d.ID].All, Joined: accounts[d.ID].Joined})
 	}
 	return out, nil
 }
@@ -218,7 +218,7 @@ func (s *Service) SaveProfile(ctx context.Context, siteID string, p Profile) err
 	if siteID == "" {
 		return fault.New("seoaio.no_site")
 	}
-	for _, f := range []*string{&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath} {
+	for _, f := range []*string{&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath, &p.Contact} {
 		*f = strings.TrimSpace(*f)
 	}
 	if utf8.RuneCountInString(p.Short) > maxShort {

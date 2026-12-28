@@ -21,7 +21,7 @@ func TestSettings(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, Settings{Language: want, Theme: "system"}, got)
 	}
-	want := Settings{Language: "en", Theme: "dark"}
+	want := Settings{Language: "en", Theme: "dark", AutoSend: true}
 	require.NoError(t, s.Save(t.Context(), want))
 	got, err := s.Get(t.Context())
 	require.NoError(t, err)

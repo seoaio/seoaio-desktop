@@ -81,13 +81,14 @@ func TestAPlaceOpensWithANewAccount(t *testing.T) {
 		Short: "Cà phê rang xay.", Long: "Xưởng rang cà phê ở Đà Lạt.", Category: "Cà phê", Email: " lan@doigio.vn ", Phone: "0900 000 000", Address: "Đà Lạt", LogoPath: pic,
 	}))
 
-	got, err := s.Open(ctx, ctx, site, "trang-vang", "", words)
+	got, err := s.Open(ctx, ctx, site, "trang-vang", "", How{}, words)
 	require.NoError(t, err)
 	require.True(t, got.Created)
 	require.Equal(t, "Google Chrome", got.Browser)
 	require.Equal(t, "xuongdoigio", got.Account.Login, "a name from the website, without accents")
 	require.Equal(t, "lan@doigio.vn", got.Account.Email)
 	require.True(t, got.Account.PasswordSet)
+	require.False(t, got.Account.Joined, "not at the place until the form went out")
 	require.Equal(t, 1, vault.Len(), "the password is in the keychain")
 	password, err := places.Password(ctx, "s1", got.Account.ID)
 	require.NoError(t, err)
@@ -101,41 +102,52 @@ func TestAPlaceOpensWithANewAccount(t *testing.T) {
 	require.NotContains(t, p.Script, "__CARD__")
 	c := cardOf(t, p)
 	require.Equal(t, card{
-		Hosts: []string{"yellowpages.vn", "trangvangvietnam.com"}, Binding: binding, Email: "lan@doigio.vn", Username: "xuongdoigio", Password: password.Reveal(),
+		Hosts: []string{"yellowpages.vn", "trangvangvietnam.com"}, Binding: binding, Login: "xuongdoigio", Email: "lan@doigio.vn", Username: "xuongdoigio", Password: password.Reveal(),
 		Website: "https://doigio.vn", Name: "Xưởng Đồi Gió", Title: "Xưởng Đồi Gió", Short: "Cà phê rang xay.", Description: "Xưởng rang cà phê ở Đà Lạt.",
 		Phone: "0900 000 000", Address: "Đà Lạt", Category: "Cà phê", Logo: true, Words: words,
 	}, c)
 
 	// The next time, the account is there: nothing new is made.
-	again, err := s.Open(ctx, ctx, site, "trang-vang", "", words)
+	again, err := s.Open(ctx, ctx, site, "trang-vang", "", How{}, words)
 	require.NoError(t, err)
 	require.False(t, again.Created)
 	require.Equal(t, got.Account.ID, again.Account.ID)
 	require.Equal(t, 1, vault.Len())
 
-	_, err = s.Open(ctx, ctx, site, "trang-vang", "made-up", words)
+	// Signing in with it is another form; a new account has nothing to sign in to yet.
+	_, err = s.Open(ctx, ctx, site, "trang-vang", "", How{SignIn: true}, words)
+	require.NoError(t, err)
+	require.False(t, cardOf(t, o.pages[1]).SignIn)
+	require.True(t, cardOf(t, o.pages[2]).SignIn)
+	first, err := s.Open(ctx, ctx, site, "dev-community", "", How{SignIn: true}, words)
+	require.NoError(t, err)
+	require.True(t, first.Created)
+	require.False(t, cardOf(t, o.pages[3]).SignIn)
+
+	_, err = s.Open(ctx, ctx, site, "trang-vang", "made-up", How{}, words)
 	require.Equal(t, "directory.account_not_found", fault.CodeOf(err))
-	_, err = s.Open(ctx, ctx, site, "nope", "", words)
+	_, err = s.Open(ctx, ctx, site, "nope", "", How{}, words)
 	require.Equal(t, "directory.not_found", fault.CodeOf(err))
-	_, err = s.Open(ctx, ctx, seoaio.Site{}, "trang-vang", "", words)
+	_, err = s.Open(ctx, ctx, seoaio.Site{}, "trang-vang", "", How{}, words)
 	require.Equal(t, "seoaio.no_site", fault.CodeOf(err))
 }
 
 func TestAnAccountNeedsAnEmail(t *testing.T) {
 	s, places, _, o := service(t)
 	ctx := t.Context()
-	_, err := s.Open(ctx, ctx, site, "trang-vang", "", words)
+	_, err := s.Open(ctx, ctx, site, "trang-vang", "", How{}, words)
 	require.Equal(t, "register.no_email", fault.CodeOf(err))
 	require.Empty(t, o.pages, "nothing opens")
 
 	// An account the person made without an email or a password is used as it is.
 	a, err := places.SaveAccount(ctx, "s1", directory.AccountInput{DirectoryID: "trang-vang", Login: "lan@doigio.vn"})
 	require.NoError(t, err)
-	got, err := s.Open(ctx, ctx, site, "trang-vang", a.ID, words)
+	got, err := s.Open(ctx, ctx, site, "trang-vang", a.ID, How{}, words)
 	require.NoError(t, err)
 	c := cardOf(t, o.pages[0])
 	require.Empty(t, c.Password)
 	require.Equal(t, "xuongdoigio", c.Username, "an email is no user name")
+	require.Equal(t, "lan@doigio.vn", c.Login, "but it signs in")
 	require.False(t, c.Logo)
 	require.Equal(t, a.ID, got.Account.ID)
 }
@@ -148,7 +160,7 @@ func TestTheTextOfTheAIGoesInTheForm(t *testing.T) {
 		{State: seoaio.Failed, Title: "Hỏng", Body: "x"},
 		{State: seoaio.Written, Title: "Cà phê Đà Lạt", Body: "<p>Rang <strong>mỗi ngày</strong>.</p><p>Giao tận nơi.</p>", Format: "html"},
 	}}
-	_, err := s.Open(ctx, ctx, site, "trang-vang", "", words)
+	_, err := s.Open(ctx, ctx, site, "trang-vang", "", How{}, words)
 	require.NoError(t, err)
 	c := cardOf(t, o.pages[0])
 	require.Equal(t, "Cà phê Đà Lạt", c.Title)
@@ -164,7 +176,7 @@ func TestWhatTheScriptTells(t *testing.T) {
 	var changed []string
 	s.Changed = func(id string) { changed = append(changed, id) }
 	s.Now = func() time.Time { return time.Date(2026, 12, 23, 9, 0, 0, 0, time.Local) }
-	_, err := s.Open(ctx, ctx, site, "trang-vang", "", words)
+	_, err := s.Open(ctx, ctx, site, "trang-vang", "", How{}, words)
 	require.NoError(t, err)
 	told := o.pages[0].Told
 	f := &files{}
@@ -187,7 +199,10 @@ func TestWhatTheScriptTells(t *testing.T) {
 	m, err = places.Mark(ctx, "s1", "trang-vang")
 	require.NoError(t, err)
 	require.Equal(t, directory.Approved, m.State)
-	require.Len(t, changed, 1)
+	require.Len(t, changed, 2, "the account is at the place now: the list shows it")
+	list, err := places.Accounts(ctx, "s1", "trang-vang")
+	require.NoError(t, err)
+	require.True(t, list[0].Joined)
 }
 
 func TestNamesAndSites(t *testing.T) {

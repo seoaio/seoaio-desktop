@@ -13,7 +13,7 @@ const user = userEvent.setup()
 const go = async (name: RegExp) => user.click(within(await screen.findByRole('navigation')).getByRole('button', { name }))
 const called = (name: string) => mock.calls.filter((c) => c.name === name)
 const bar = async () => within((await screen.findByRole('combobox', { name: 'Website đang làm việc' })).parentElement!)
-const parts = ['Posts.List', 'Talks.List', 'Directories.List', 'Links.List', 'Websites.List']
+const parts = ['Posts.List', 'Directories.List', 'Links.List', 'Websites.List']
 
 test('nothing opens before signing in, then the app works for the chosen website', async () => {
   mock = install({ signedOut: true })
@@ -122,9 +122,9 @@ test('a workspace without websites says where to add one', async () => {
 })
 
 test('what was kept before moves only when asked', async () => {
-  mock.data.earlier = { posts: 2, threads: 1, links: 3, websites: 1 }
+  mock.data.earlier = { posts: 2, links: 3, websites: 1 }
   render(<App />)
-  await screen.findByText(/2 bài viết, 1 cuộc trò chuyện, 3 link, hồ sơ và tiến độ directory của 1 website/)
+  await screen.findByText(/2 bài viết, 3 link, hồ sơ và tiến độ directory của 1 website/)
   expect(called('SEOAIO.Adopt')).toHaveLength(0)
   await user.click(screen.getByRole('button', { name: 'Chuyển vào Cà phê Đồi Gió' }))
   await screen.findByText('Đã chuyển xong. Link và hồ sơ đi theo website có cùng tên miền; phần còn lại vào Cà phê Đồi Gió.')

@@ -1,8 +1,8 @@
 // Package bridge offers the usecases to the interface. It holds no rules of its own.
 //
-// The interface calls every exported method of Websites, Posts, Talks, Directories, Links
-// and App. bridge_test.go keeps the list of them, so that a new method that could send
-// something does not appear unnoticed.
+// The interface calls every exported method of Websites, Posts, Directories, Links,
+// SEOAIO, Publish, Assistants and App. bridge_test.go keeps the list of them, so that a new
+// method that could send something does not appear unnoticed.
 package bridge
 
 import (

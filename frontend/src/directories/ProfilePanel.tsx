@@ -7,7 +7,7 @@ import { useI18n, type MessageKey } from '../i18n'
 import { Button, CopyIcon, FaultNotice, Loading, TextArea, TextField } from '../ui/basics'
 import { Dialog } from '../ui/dialogs'
 
-const empty: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '' }
+const empty: directory.Profile = { short: '', long: '', category: '', email: '', phone: '', address: '', logoPath: '', contact: '' }
 
 /**
  * Everything a directory asks for about the website the app works for, one copy button each.
@@ -25,6 +25,7 @@ export function ProfilePanel() {
     ['profile.short', p.short],
     ['profile.long', p.long],
     ['profile.category', p.category],
+    ['profile.contact', p.contact],
     ['profile.email', p.email],
     ['profile.phone', p.phone],
     ['profile.address', p.address],
@@ -113,6 +114,7 @@ function ProfileDialog({ profile, onClose, onSaved }: { profile: directory.Profi
         <TextArea label={t('profile.long')} rows={5} value={form.long} onChange={(e) => set({ long: e.target.value })} />
         <div className="grid gap-4 md:grid-cols-2">
           <TextField label={t('profile.category')} value={form.category} onChange={(e) => set({ category: e.target.value })} />
+          <TextField label={t('profile.contact')} hint={t('profile.contact_hint')} value={form.contact} onChange={(e) => set({ contact: e.target.value })} />
           <TextField label={t('profile.email')} type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
           <TextField label={t('profile.phone')} type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
           <TextField label={t('profile.address')} value={form.address} onChange={(e) => set({ address: e.target.value })} />

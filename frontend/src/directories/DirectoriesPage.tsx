@@ -1,10 +1,11 @@
 import { Download, FolderTree, Plus, SlidersHorizontal, Upload } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { api, onPlacesChanged, type directory } from '../api'
+import { api, onPlacesChanged, type directory, type settings } from '../api'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
 import { PageHead } from '../shell'
-import { Button, Card, Empty, FaultNotice, Loading, Notice, Segments, Select, TextField, useFaultText } from '../ui/basics'
+import { Button, Card, Checkbox, Empty, FaultNotice, Loading, Notice, Segments, Select, TextField, useFaultText } from '../ui/basics'
+import { useSaveSettings } from '../settings/SettingsDialog'
 import { DirectoryDialog, kinds } from './DirectoryDialog'
 import { DirectoryRow, FromCatalog, states, type MarkState } from './DirectoryRow'
 import { ProfilePanel } from './ProfilePanel'
@@ -13,7 +14,7 @@ const none = { text: '', kind: '', category: '', country: '', price: '', how: ''
 // So many places do not fit on one page: they come in steps.
 const step = 50
 
-export function DirectoriesPage() {
+export function DirectoriesPage({ settings: s, onSettings }: { settings: settings.Settings; onSettings: (s: settings.Settings) => void }) {
   const { t, country, language } = useI18n()
   const entries = useLoad(api.directories.List)
   // The places that take a post through their API; the rest take it by hand.
@@ -54,7 +55,7 @@ export function DirectoriesPage() {
 
   return (
     <>
-      <PageHead number="03" label={t('nav.directories')} heading={t('dirs.heading')} intro={t('dirs.intro')} />
+      <PageHead number="02" label={t('nav.directories')} heading={t('dirs.heading')} intro={t('dirs.intro')} />
       <FaultNotice fault={entries.error} retry={() => void entries.reload()} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_270px]">
         <div className="order-2 min-w-0 space-y-4 lg:order-1">
@@ -133,7 +134,7 @@ export function DirectoriesPage() {
           {shown.length > 0 && (
             <ul className="divide-y divide-line rounded-lg border border-line">
               {shown.slice(0, limit).map((d) => (
-                <DirectoryRow key={d.id} entry={d} api={byApi.has(d.publisher)} onChanged={entries.reload} onEdit={() => setEditing(d)} />
+                <DirectoryRow key={d.id} entry={d} api={byApi.has(d.publisher)} auto={s.autoSend} onChanged={entries.reload} onEdit={() => setEditing(d)} />
               ))}
             </ul>
           )}
@@ -145,7 +146,8 @@ export function DirectoriesPage() {
           {fromCatalog > 0 && <p className="text-[13px] text-pretty text-faint">{t('dirs.source', fromCatalog)}</p>}
           <OwnFile onImported={entries.reload} />
         </div>
-        <aside className="order-1 lg:sticky lg:top-4 lg:order-2">
+        <aside className="order-1 space-y-4 lg:sticky lg:top-4 lg:order-2">
+          <AutoSend settings={s} onSettings={onSettings} />
           <Card>
             <ProfilePanel />
           </Card>
@@ -162,6 +164,18 @@ export function DirectoriesPage() {
         />
       )}
     </>
+  )
+}
+
+/** The person lets the app agree to the terms of a place and send its form for them. */
+function AutoSend({ settings: s, onSettings }: { settings: settings.Settings; onSettings: (s: settings.Settings) => void }) {
+  const { t } = useI18n()
+  const save = useSaveSettings(onSettings)
+  return (
+    <Card>
+      <Checkbox label={t('auto.label')} hint={t('auto.hint')} checked={s.autoSend} disabled={save.busy} onChange={(e) => void save.run({ ...s, autoSend: e.target.checked })} />
+      <FaultNotice fault={save.error} />
+    </Card>
   )
 }
 

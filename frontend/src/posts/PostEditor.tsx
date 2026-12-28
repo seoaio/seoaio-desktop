@@ -2,6 +2,8 @@ import { Globe, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, type post, type website } from '../api'
 import { useAction } from '../hooks'
+import { ChatPanel } from '../chat/ChatPanel'
+import { PostWriter } from '../editor/PostWriter'
 import { useI18n } from '../i18n'
 import { useShell, useUnsaved } from '../shell'
 import { Button, Card, Checkbox, Empty, FaultNotice, TextArea, TextField } from '../ui/basics'
@@ -40,7 +42,9 @@ export function PostEditor(props: {
   const [start, setStart] = useState(form)
   const [asking, setAsking] = useState(false)
   const unsaved = JSON.stringify(form) !== JSON.stringify(start)
-  useUnsaved(unsaved)
+  // An answer of an AI tool that is on its way can be lost too.
+  const [pending, setPending] = useState(false)
+  useUnsaved(unsaved || pending)
 
   const set = (part: Partial<Form>) => setForm((f) => ({ ...f, ...part }))
   const choose = (id: string, on: boolean) => {
@@ -70,15 +74,40 @@ export function PostEditor(props: {
     <div className="space-y-6">
       <form
         className="space-y-6"
+        onKeyDown={(e) => {
+          if (e.key.toLowerCase() !== 's' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
+          e.preventDefault()
+          if (unsaved && !save.busy) void save.run()
+        }}
         onSubmit={(e) => {
           e.preventDefault()
           void save.run()
         }}
       >
-        <Card title={t('posts.content')}>
+        <PostWriter
+          title={form.title}
+          body={form.body}
+          onTitle={(title) => set({ title })}
+          onBody={(body) => set({ body })}
+          chat={(rest) => (
+            <ChatPanel
+              id={post?.id ?? ''}
+              post={{ title: form.title, body: form.body, tags: form.tags }}
+              link={form.link}
+              linkText={form.linkText}
+              onChange={set}
+              onBusy={setPending}
+              {...rest}
+            />
+          )}
+          save={
+            <Button type="submit" small kind="primary" icon={Save} busy={save.busy} disabled={!unsaved}>
+              {t('do.save')}
+            </Button>
+          }
+        />
+        <Card>
           <div className="space-y-4">
-            <TextField label={t('posts.title')} value={form.title} onChange={(e) => set({ title: e.target.value })} spellCheck />
-            <TextArea label={t('posts.body')} hint={t('posts.body_hint')} rows={9} value={form.body} onChange={(e) => set({ body: e.target.value })} />
             <div className="grid gap-4 md:grid-cols-2">
               <TextField
                 label={t('posts.link')}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"seoaio/desktop/internal/adopt"
+	"seoaio/desktop/internal/assistant"
 	"seoaio/desktop/internal/browser"
 	"seoaio/desktop/internal/confirm"
 	"seoaio/desktop/internal/directory"
@@ -22,30 +23,29 @@ import (
 	"seoaio/desktop/internal/secret"
 	"seoaio/desktop/internal/seoaio"
 	"seoaio/desktop/internal/settings"
-	"seoaio/desktop/internal/talk"
 	"seoaio/desktop/internal/update"
 	"seoaio/desktop/internal/website"
 	"seoaio/desktop/internal/wordpress"
 )
 
 // Version of the app.
-const Version = "1.5.2"
+const Version = "1.5.3"
 
 // Bound is what the interface can call.
 type Bound struct {
 	App         *App
 	Websites    *Websites
 	Posts       *Posts
-	Talks       *Talks
 	Directories *Directories
 	Links       *Links
 	SEOAIO      *SEOAIO
 	Publish     *Publish
+	Assistants  *Assistants
 }
 
 // All lists the parts for Wails.
 func (b Bound) All() []any {
-	return []any{b.App, b.Websites, b.Posts, b.Talks, b.Directories, b.Links, b.SEOAIO, b.Publish}
+	return []any{b.App, b.Websites, b.Posts, b.Directories, b.Links, b.SEOAIO, b.Publish, b.Assistants}
 }
 
 // New connects the usecases with the database, the keychain and the window.
@@ -55,8 +55,10 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 	looks := &settings.Service{DB: db}
 	posts := &post.Service{Repo: post.Storage{DB: db}, Websites: sites, Blog: wordpress.Client{}, Desk: confirm.NewDesk()}
 	places := &directory.Service{Repo: directory.Storage{DB: db}, Vault: vault}
+	home, _ := os.UserHomeDir() // without one, only the usual folders of programs are searched
+	tools := &assistant.Service{DB: db, Dir: filepath.Join(dataDir, "Writer"), Home: home}
 	account := &seoaio.Service{
-		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts, Profiles: places,
+		DB: db, Vault: vault, API: seoaio.Client{}, Links: links, Earlier: adopt.Service{DB: db}, Places: places, Posts: posts, Profiles: places, Tools: tools,
 		Desk: confirm.NewDesk(), Now: time.Now, Device: seoaio.DeviceName,
 	}
 	places.Plans, places.Person = account, account // each needs the other
@@ -67,14 +69,14 @@ func New(db *sql.DB, dataDir string, vault secret.Vault, host Host) Bound {
 		App:      &App{settings: looks, host: host, dataDir: dataDir, updates: update.Checker{}, installs: update.Installer{}},
 		Websites: &Websites{svc: sites, host: host},
 		Posts:    &Posts{svc: posts, host: host, scope: account},
-		Talks:    &Talks{svc: &talk.Service{Repo: talk.Storage{DB: db}}, host: host, scope: account},
-		Directories: &Directories{svc: places, host: host, scope: account, signup: &register.Service{
+		Directories: &Directories{svc: places, host: host, scope: account, settings: looks, signup: &register.Service{
 			Browser: &browser.Browser{Dir: filepath.Join(dataDir, "Browser")}, Places: places, Accounts: places, Profiles: places, Marks: places, Texts: account,
 			Now: time.Now, Changed: func(id string) { host.Emit("directories:changed", id) },
 		}},
-		Links:   &Links{svc: links, host: host, scope: account},
-		SEOAIO:  &SEOAIO{svc: account, settings: looks, host: host},
-		Publish: &Publish{svc: out, host: host},
+		Links:      &Links{svc: links, host: host, scope: account},
+		SEOAIO:     &SEOAIO{svc: account, settings: looks, host: host},
+		Publish:    &Publish{svc: out, host: host},
+		Assistants: &Assistants{svc: tools, account: account, host: host},
 	}
 }
 
@@ -232,46 +234,13 @@ func (p *Posts) MarkPlaced(postID, websiteID, address string) (post.Version, err
 	return p.svc.MarkPlaced(p.host.Context(), postID, websiteID, address)
 }
 
-// Talks offers searches for conversations and saved threads.
-type Talks struct {
-	svc   *talk.Service
-	host  Host
-	scope Scope
-}
-
-// Languages lists the languages that searches can be built for.
-func (*Talks) Languages() []string { return talk.Languages() }
-
-// Build turns a keyword into addresses for the browser. Nothing is loaded.
-func (*Talks) Build(q talk.Query) ([]talk.Search, error) { return talk.Build(q) }
-
-// List returns the threads saved for the website the app works for.
-func (t *Talks) List() ([]talk.Thread, error) {
-	site, err := siteID(t.host.Context(), t.scope)
-	if err != nil {
-		return nil, err
-	}
-	return t.svc.List(t.host.Context(), site)
-}
-
-// Save adds or changes a thread for the website the app works for.
-func (t *Talks) Save(in talk.Input) (talk.Thread, error) {
-	site, err := siteID(t.host.Context(), t.scope)
-	if err != nil {
-		return talk.Thread{}, err
-	}
-	return t.svc.Save(t.host.Context(), site, in)
-}
-
-// Delete forgets a thread.
-func (t *Talks) Delete(id string) error { return t.svc.Delete(t.host.Context(), id) }
-
 // Directories offers the list of directories.
 type Directories struct {
-	svc    *directory.Service
-	host   Host
-	scope  Scope
-	signup *register.Service
+	svc      *directory.Service
+	host     Host
+	scope    Scope
+	signup   *register.Service
+	settings *settings.Service
 }
 
 // List returns all directories with the marks of the website the app works for.
@@ -403,14 +372,19 @@ func (d *Directories) CopyPassword(id string) error {
 
 // Register opens a place in the browser of SEOAIO and fills in its form for the website the app
 // works for, with its account there: the one chosen, the first, or a new one with a strong
-// password. Nothing is sent: the person checks the form and sends it in the browser.
-func (d *Directories) Register(directoryID, accountID string, words register.Words) (register.Result, error) {
+// password. With signIn it fills in the sign-in form instead. The person sends the
+// form in the browser, or the app does when they turned AutoSend on.
+func (d *Directories) Register(directoryID, accountID string, signIn bool, words register.Words) (register.Result, error) {
 	ctx := d.host.Context()
 	site, err := d.scope.Site(ctx)
 	if err != nil {
 		return register.Result{}, err
 	}
-	return d.signup.Open(ctx, ctx, site, directoryID, accountID, words)
+	looks, err := d.settings.Get(ctx)
+	if err != nil {
+		return register.Result{}, err
+	}
+	return d.signup.Open(ctx, ctx, site, directoryID, accountID, register.How{SignIn: signIn, Auto: looks.AutoSend}, words)
 }
 
 // NewPassword makes a strong password for a new account.
@@ -641,3 +615,71 @@ func (p *Publish) Send(token, directoryID, postID, targetID string) (publish.Pub
 func (p *Publish) Publications(directoryID string) ([]publish.Publication, error) {
 	return p.svc.Publications(p.host.Context(), directoryID)
 }
+
+// Assistants offers the AI tools of the person on this computer: Claude Code, Cursor and
+// Antigravity. Each call starts the program of a tool, when the person opens or presses
+// something that needs it. What a tool writes goes back to the person and nowhere else; the
+// tool itself sends the material to its maker.
+type Assistants struct {
+	svc     *assistant.Service
+	account *seoaio.Service
+	host    Host
+}
+
+// List tells which tools are on this computer and who is signed in to them.
+func (a *Assistants) List() (assistant.Overview, error) { return a.svc.List(a.host.Context()) }
+
+// SignIn starts the sign-in of a tool, which opens the browser, and waits for it.
+func (a *Assistants) SignIn(tool string) (assistant.Tool, error) {
+	return a.svc.SignIn(a.host.Context(), tool)
+}
+
+// CancelSignIn stops waiting for the browser.
+func (a *Assistants) CancelSignIn() { a.svc.CancelSignIn() }
+
+// ChooseProfile makes Claude Code work with another of its accounts on this computer.
+func (a *Assistants) ChooseProfile(tool, dir string) (assistant.Tool, error) {
+	return a.svc.ChooseProfile(a.host.Context(), tool, dir)
+}
+
+// WritingEvent carries an assistant.Writing while a tool answers.
+const WritingEvent = "assistant:writing"
+
+// Message is one message of the person about the post in the editor.
+type Message struct {
+	Text string `json:"text"`
+	// Selected is what the person has selected in the editor.
+	Selected string           `json:"selected"`
+	Earlier  []assistant.Turn `json:"earlier"`
+	// Words is how long a new article should be; 0 leaves it to the kind of article.
+	Words    int      `json:"words"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body"`
+	Link     string   `json:"link"`
+	LinkText string   `json:"linkText"`
+	Tags     []string `json:"tags"`
+}
+
+// Chat has a tool answer a message about a post and change the post. Nothing is saved or sent.
+func (a *Assistants) Chat(tool string, m Message) (assistant.Answer, error) {
+	return a.account.ToolChat(a.host.Context(), tool, assistant.Chat{
+		Message: m.Text, Selected: m.Selected, Earlier: m.Earlier, Words: m.Words,
+		Post: assistant.Post{Title: m.Title, Body: m.Body, Link: m.Link, LinkText: m.LinkText, Tags: m.Tags},
+	}, func(w assistant.Writing) { a.host.Emit(WritingEvent, w) })
+}
+
+// WriteDraft has a tool write for one place and keeps the text on this computer.
+func (a *Assistants) WriteDraft(tool, directoryID, postID, instruction string) (seoaio.Draft, error) {
+	return a.account.ToolDraft(a.host.Context(), tool, directoryID, postID, instruction)
+}
+
+// Rules returns what the person wants in every text the tools write for the chosen website.
+func (a *Assistants) Rules() (string, error) { return a.account.WritingRules(a.host.Context()) }
+
+// SaveRules keeps the writing rules of the chosen website on this computer.
+func (a *Assistants) SaveRules(rules string) error {
+	return a.account.SaveWritingRules(a.host.Context(), rules)
+}
+
+// Stop ends what a tool is writing.
+func (a *Assistants) Stop() { a.svc.Stop() }

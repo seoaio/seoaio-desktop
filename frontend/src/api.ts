@@ -1,11 +1,12 @@
 import * as App from '../wailsjs/go/bridge/App'
+import * as Assistants from '../wailsjs/go/bridge/Assistants'
 import * as Directories from '../wailsjs/go/bridge/Directories'
 import * as Links from '../wailsjs/go/bridge/Links'
 import * as Posts from '../wailsjs/go/bridge/Posts'
 import * as Publish from '../wailsjs/go/bridge/Publish'
 import * as SEOAIO from '../wailsjs/go/bridge/SEOAIO'
-import * as Talks from '../wailsjs/go/bridge/Talks'
 import * as Websites from '../wailsjs/go/bridge/Websites'
+import type { assistant } from '../wailsjs/go/models'
 import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime'
 
 // The Go side of the app. All rules live there; in particular, posts.Send, publish.Send and
@@ -13,16 +14,16 @@ import { ClipboardSetText, EventsOn } from '../wailsjs/runtime/runtime'
 // content.
 export const api = {
   app: App,
+  assistants: Assistants,
   directories: Directories,
   links: Links,
   posts: Posts,
   publish: Publish,
   seoaio: SEOAIO,
-  talks: Talks,
   websites: Websites,
 }
 
-export type { adopt, bridge, directory, fault, link, post, publish, register, seoaio, settings, talk, update, website, wordpress } from '../wailsjs/go/models'
+export type { adopt, assistant, bridge, directory, fault, link, post, publish, register, seoaio, settings, update, website, wordpress } from '../wailsjs/go/models'
 
 export const copyText = (text: string) => ClipboardSetText(text)
 
@@ -30,6 +31,9 @@ export const onProgress = (listener: (p: { done: number; total: number }) => voi
 
 /** Go marks a place as sent when the person sends its form in the browser of SEOAIO. */
 export const onPlacesChanged = (listener: () => void): (() => void) => EventsOn('directories:changed', listener)
+
+/** How far the answer of an AI tool is, while it writes. */
+export const onWriting = (listener: (w: assistant.Writing) => void): (() => void) => EventsOn('assistant:writing', listener)
 
 export interface Fault {
   code: string

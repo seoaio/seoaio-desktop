@@ -321,7 +321,6 @@ export function WorkspaceBar({ leave }: { leave: (next: () => void) => void }) {
 
 const earlierParts: [keyof adopt.Counts, MessageKey][] = [
   ['posts', 'account.earlier_posts'],
-  ['threads', 'account.earlier_threads'],
   ['links', 'account.earlier_links'],
   ['websites', 'account.earlier_websites'],
 ]

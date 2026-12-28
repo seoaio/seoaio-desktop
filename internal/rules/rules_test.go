@@ -7,12 +7,17 @@
 // one reviewed post and for connecting an account. Each acts when the person asks. A new place
 // needs a new line below, on purpose.
 //
-// Three places start programs of the system: the window, to show a folder; the update, which
+// Four places start programs: the window, to show a folder; the update, which
 // has macOS check the signature of a new release and starts the release once it is in place,
 // when the person pressed "Cập nhật ngay"; and the browser of SEOAIO, a Chrome or Edge with a
-// profile of its own, when the person asks the app to fill in the form of a place. The app
-// reaches that browser only on this computer, through its DevTools, and never sends a form
-// there: the person does.
+// profile of its own, when the person asks the app to fill in the form of a place; and the AI
+// tools of the person, Claude Code, Cursor and Antigravity, to ask who is signed in, to sign in
+// and to write one text when the person asks. A tool sends that text to its maker by itself;
+// the app has no key of it and never reads one. The app
+// reaches that browser only on this computer, through its DevTools, and fills in one
+// place at a time: the one the person chose. The person sends the form, unless they turned
+// AutoSend on; then the page script does, once, after a countdown they can stop. A CAPTCHA and
+// anything to pay stay for the person either way.
 package rules
 
 import (
@@ -94,6 +99,8 @@ func TestWhereTheAppMayAct(t *testing.T) {
 	// Only the sign-in to SEOAIO listens, on 127.0.0.1 and for one answer of the browser.
 	const callback = "internal/seoaio/signin.go"
 	// Starts the browser of SEOAIO and talks to its DevTools on 127.0.0.1.
+	// Starts the AI tools that the person installed.
+	const tools = "internal/assistant/run.go"
 	const browserStart, devtools = "internal/browser/launch.go", "internal/browser/devtools.go"
 	none := []string{}
 	watch := map[string][]string{
@@ -103,7 +110,7 @@ func TestWhereTheAppMayAct(t *testing.T) {
 		"net.Dial": none, "net.DialTimeout": none, "tls.Dial": none,
 		"net.ListenConfig": {callback}, "http.Server": {callback}, "net.Listen": none, "net.ListenTCP": none, "net.ListenPacket": none,
 		"http.ListenAndServe": none, "http.ListenAndServeTLS": none, "http.Serve": none,
-		"exec.CommandContext": {window, updater, browserStart}, "exec.Command": none, "os.StartProcess": none,
+		"exec.CommandContext": {window, updater, browserStart, tools}, "exec.Command": none, "os.StartProcess": none,
 		"websocket.Dialer": {devtools}, "websocket.DefaultDialer": none,
 		"time.NewTicker": none, "time.Tick": none, "time.NewTimer": none, "time.After": none, "time.AfterFunc": none, "time.Sleep": none,
 	}
@@ -191,7 +198,7 @@ func TestOnlySendWrites(t *testing.T) {
 // The parts that only prepare texts or open the browser have no way to the network.
 func TestPartsWithoutNetwork(t *testing.T) {
 	source(t, func(path string, file *ast.File) {
-		for _, part := range []string{"internal/talk/", "internal/directory/", "internal/register/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/", "internal/adopt/", "internal/markup/"} {
+		for _, part := range []string{"internal/directory/", "internal/register/", "internal/confirm/", "internal/store/", "internal/settings/", "internal/secret/", "internal/adopt/", "internal/markup/", "internal/assistant/"} {
 			if strings.HasPrefix(path, part) {
 				require.NotContains(t, imports(file), "net/http", path)
 				require.NotContains(t, imports(file), "net", path)

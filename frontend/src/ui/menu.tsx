@@ -1,9 +1,9 @@
-import { Check, ChevronRight, type LucideIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, ChevronRight } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface MenuItem {
   label: string
-  icon?: LucideIcon
+  icon?: ComponentType<{ className?: string }>
   /** Shown at the end of the row: a shortcut or a number. */
   end?: string
   /** One choice out of several, marked when it is the current one. */
@@ -25,10 +25,26 @@ const itemsOf = (list: HTMLElement | null) =>
     .filter((el): el is HTMLElement => el instanceof HTMLElement && (el.getAttribute('role') ?? '').startsWith('menuitem'))
 
 /**
- * A button that opens a menu above it, as at the foot of the side bar. The menu closes on a
+ * A button that opens a menu above it, as at the foot of the side bar, or below it. The menu closes on a
  * choice, on Escape, on Tab and on a click elsewhere; the focus then goes back to the button.
  */
-export function MenuButton({ label, entries, header, children, className }: { label: string; entries: MenuEntry[]; header?: ReactNode; children: ReactNode; className: string }) {
+export function MenuButton({
+  label,
+  entries,
+  header,
+  children,
+  className,
+  below,
+  disabled,
+}: {
+  label: string
+  entries: MenuEntry[]
+  header?: ReactNode
+  children: ReactNode
+  className: string
+  below?: boolean
+  disabled?: boolean
+}) {
   const [open, setOpen] = useState<Opened>()
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -51,6 +67,7 @@ export function MenuButton({ label, entries, header, children, className }: { la
       <button
         ref={button}
         type="button"
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open !== undefined}
         aria-controls={open ? id : undefined}
@@ -67,7 +84,7 @@ export function MenuButton({ label, entries, header, children, className }: { la
         {children}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-line bg-page p-1.5 shadow-lg">
+        <div className={`absolute left-0 z-30 w-64 rounded-xl border border-line bg-page p-1.5 shadow-lg ${below ? 'top-full mt-1' : 'bottom-full mb-2'}`}>
           {header}
           <MenuList id={id} label={label} entries={entries} opened={open} onDone={done} />
         </div>
@@ -144,7 +161,7 @@ function MenuList({
               }}
               className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left outline-none hover:bg-plane focus:bg-plane"
             >
-              {Icon && <Icon aria-hidden className="size-4 shrink-0 text-soft" />}
+              {Icon && <Icon className="size-4 shrink-0 text-soft" />}
               <span className="min-w-0 flex-1 truncate">{entry.label}</span>
               {entry.end && <span className="shrink-0 font-mono text-xs text-faint">{entry.end}</span>}
               {entry.checked && <Check aria-hidden className="size-4 shrink-0 text-accent" />}

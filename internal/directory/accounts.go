@@ -20,14 +20,16 @@ import (
 // Account is an account the person made at a place, for one website on SEOAIO. The password
 // is in the keychain and never leaves the app; PasswordSet tells whether there is one.
 type Account struct {
-	ID          string    `json:"id"`
-	DirectoryID string    `json:"directoryId"`
-	Login       string    `json:"login"`
-	Email       string    `json:"email"`
-	Note        string    `json:"note"`
-	PasswordSet bool      `json:"passwordSet"`
-	CreatedAt   time.Time `json:"createdAt" ts_type:"string"`
-	UpdatedAt   time.Time `json:"updatedAt" ts_type:"string"`
+	ID          string `json:"id"`
+	DirectoryID string `json:"directoryId"`
+	Login       string `json:"login"`
+	Email       string `json:"email"`
+	Note        string `json:"note"`
+	PasswordSet bool   `json:"passwordSet"`
+	// Joined is false while the app made the account but its sign-up form did not go out yet.
+	Joined    bool      `json:"joined"`
+	CreatedAt time.Time `json:"createdAt" ts_type:"string"`
+	UpdatedAt time.Time `json:"updatedAt" ts_type:"string"`
 }
 
 // AccountInput is what the person fills in for an account. An empty password keeps the one
@@ -39,7 +41,13 @@ type AccountInput struct {
 	Email       string `json:"email"`
 	Note        string `json:"note"`
 	Password    string `json:"password"`
+	// New is set by the app for an account that has yet to be made at the place.
+	New bool `json:"-"`
 }
+
+// AccountCount is how many accounts a website has at a place, and how many of them are there
+// already.
+type AccountCount struct{ All, Joined int }
 
 // Plans tells which plan the workspace is on.
 type Plans interface {
@@ -52,11 +60,13 @@ type Accounts interface {
 	Accounts(ctx context.Context, siteID, directoryID string) ([]Account, error)
 	Account(ctx context.Context, siteID, id string) (Account, error)
 	// AccountCounts counts the accounts of one website by place.
-	AccountCounts(ctx context.Context, siteID string) (map[string]int, error)
+	AccountCounts(ctx context.Context, siteID string) (map[string]AccountCount, error)
 	// AddAccount stores a new account unless the website has most of them at the place
 	// already; then it returns errFull.
 	AddAccount(ctx context.Context, siteID string, a Account, most int) error
 	UpdateAccount(ctx context.Context, siteID string, a Account) error
+	// JoinAccount notes that the account is at the place.
+	JoinAccount(ctx context.Context, siteID, id string) error
 	DeleteAccount(ctx context.Context, siteID, id string) error
 	// AccountIDs lists the accounts at a place, of every website.
 	AccountIDs(ctx context.Context, directoryID string) ([]string, error)
@@ -93,7 +103,7 @@ func (s *Service) SaveAccount(ctx context.Context, siteID string, in AccountInpu
 		return Account{}, fault.New("seoaio.no_site")
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond) // as it is stored
-	a := Account{ID: store.NewID(), DirectoryID: in.DirectoryID, CreatedAt: now}
+	a := Account{ID: store.NewID(), DirectoryID: in.DirectoryID, Joined: !in.New, CreatedAt: now}
 	if in.ID != "" {
 		old, err := s.Repo.Account(ctx, siteID, in.ID)
 		if err != nil {
@@ -111,6 +121,11 @@ func (s *Service) SaveAccount(ctx context.Context, siteID string, in AccountInpu
 		return s.addAccount(ctx, siteID, a, in.Password)
 	}
 	return s.updateAccount(ctx, siteID, a, in.Password)
+}
+
+// JoinAccount notes that the sign-up form of an account went out.
+func (s *Service) JoinAccount(ctx context.Context, siteID, id string) error {
+	return s.Repo.JoinAccount(ctx, siteID, id)
 }
 
 // updateAccount changes an account. When the change is refused, the password before it is put

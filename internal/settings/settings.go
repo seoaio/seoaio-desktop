@@ -17,6 +17,9 @@ import (
 type Settings struct {
 	Language string `json:"language" ts_type:"'vi' | 'en'"`
 	Theme    string `json:"theme" ts_type:"'system' | 'light' | 'dark'"`
+	// AutoSend lets the app agree to the terms of a place and send its form, for the one place
+	// the person chose. It is off until the person turns it on.
+	AutoSend bool `json:"autoSend"`
 }
 
 // Service reads and writes settings in the local database.
@@ -40,6 +43,8 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 			out.Language = value
 		case "theme":
 			out.Theme = value
+		case "auto_send":
+			out.AutoSend = value == "1"
 		}
 	}
 	return out, rows.Err()
@@ -64,8 +69,12 @@ func (s *Service) Save(ctx context.Context, in Settings) error {
 	if !slices.Contains([]string{"vi", "en"}, in.Language) || !slices.Contains([]string{"system", "light", "dark"}, in.Theme) {
 		return fault.New("settings.unknown")
 	}
+	auto := "0"
+	if in.AutoSend {
+		auto = "1"
+	}
 	return store.WithinTx(ctx, s.DB, func(tx *sql.Tx) error {
-		for key, value := range map[string]string{"language": in.Language, "theme": in.Theme} {
+		for key, value := range map[string]string{"language": in.Language, "theme": in.Theme, "auto_send": auto} {
 			_, err := tx.ExecContext(ctx, "INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value)
 			if err != nil {
 				return fmt.Errorf("save settings: %w", err)

@@ -20,15 +20,14 @@ import (
 
 // Counts tells how much belongs to no website on SEOAIO yet.
 type Counts struct {
-	Posts   int `json:"posts"`
-	Threads int `json:"threads"`
-	Links   int `json:"links"`
+	Posts int `json:"posts"`
+	Links int `json:"links"`
 	// Websites counts own websites with directory progress or a profile.
 	Websites int `json:"websites"`
 }
 
 // Total is everything together.
-func (c Counts) Total() int { return c.Posts + c.Threads + c.Links + c.Websites }
+func (c Counts) Total() int { return c.Posts + c.Links + c.Websites }
 
 // Site is a website on SEOAIO.
 type Site struct {
@@ -49,9 +48,9 @@ const withDirectoryData = `
 func (s Service) Count(ctx context.Context) (Counts, error) {
 	var c Counts
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT (SELECT count(*) FROM post WHERE site_id = ''), (SELECT count(*) FROM thread WHERE site_id = ''),
+		SELECT (SELECT count(*) FROM post WHERE site_id = ''),
 			(SELECT count(*) FROM link WHERE site_id = ''), (SELECT count(*) FROM (`+withDirectoryData+`))`).
-		Scan(&c.Posts, &c.Threads, &c.Links, &c.Websites)
+		Scan(&c.Posts, &c.Links, &c.Websites)
 	if err != nil {
 		return Counts{}, fmt.Errorf("count earlier data: %w", err)
 	}
@@ -72,25 +71,12 @@ func (s Service) Move(ctx context.Context, to string, sites []Site) (Counts, err
 		if _, err := tx.ExecContext(ctx, "UPDATE post SET site_id = ? WHERE site_id = ''", to); err != nil {
 			return fmt.Errorf("move posts: %w", err)
 		}
-		if err := moveThreads(ctx, tx, to); err != nil {
-			return err
-		}
 		if err := moveLinks(ctx, tx, to, sites); err != nil {
 			return err
 		}
 		return moveDirectoryData(ctx, tx, to, sites)
 	})
 	return before, err
-}
-
-func moveThreads(ctx context.Context, tx *sql.Tx, to string) error {
-	if _, err := tx.ExecContext(ctx, "UPDATE OR IGNORE thread SET site_id = ? WHERE site_id = ''", to); err != nil {
-		return fmt.Errorf("move threads: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM thread WHERE site_id = ''"); err != nil { // the destination has them
-		return fmt.Errorf("move threads: %w", err)
-	}
-	return nil
 }
 
 func moveLinks(ctx context.Context, tx *sql.Tx, to string, sites []Site) error {

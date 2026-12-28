@@ -42,8 +42,8 @@ export function Profile() {
   return window['go']['bridge']['Directories']['Profile']();
 }
 
-export function Register(arg1, arg2, arg3) {
-  return window['go']['bridge']['Directories']['Register'](arg1, arg2, arg3);
+export function Register(arg1, arg2, arg3, arg4) {
+  return window['go']['bridge']['Directories']['Register'](arg1, arg2, arg3, arg4);
 }
 
 export function Save(arg1) {

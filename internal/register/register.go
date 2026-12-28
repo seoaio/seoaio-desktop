@@ -1,8 +1,9 @@
 // Package register opens a place where links are placed by hand in the browser of SEOAIO and
 // fills in its sign-up or submission form for the website the app works for: the account of
 // the website at that place, with a strong password kept in the keychain, and what the
-// profile and the AI text for the place say. The person checks the form, ticks what only they
-// may agree to, solves a CAPTCHA and sends it; the app notes it as sent.
+// profile and the AI text for the place say. With an account there it fills in the sign-in form.
+// The person checks the form, ticks what they agree to and sends it, or lets the app do both for
+// the place they chose; a CAPTCHA is always theirs. The app notes the place as sent.
 package register
 
 import (
@@ -47,6 +48,27 @@ type Words struct {
 	Check   string `json:"check"`
 	Find    string `json:"find"`
 	None    string `json:"none"`
+	// Other says that the place signs people in with an account of another site only.
+	Other string `json:"other"`
+	// Of a form the app sends itself: the countdown and the way to stop it, what the person
+	// has to do first, and what came of it.
+	Sending string `json:"sending"`
+	Stop    string `json:"stop"`
+	Stopped string `json:"stopped"`
+	Wait    string `json:"wait"`
+	Captcha string `json:"captcha"`
+	Hand    string `json:"hand"`
+	Refused string `json:"refused"`
+	Done    string `json:"done"`
+}
+
+// How says what to do with the form of a place.
+type How struct {
+	// SignIn looks for the sign-in form instead of the sign-up form.
+	SignIn bool
+	// Auto also agrees to the terms and sends the form, as the person set it for the app. A
+	// CAPTCHA, a field without a value and anything to pay stay for the person.
+	Auto bool
 }
 
 // Result says where the place opened and with which account.
@@ -72,6 +94,7 @@ type Accounts interface {
 	Accounts(ctx context.Context, siteID, directoryID string) ([]directory.Account, error)
 	SaveAccount(ctx context.Context, siteID string, in directory.AccountInput) (directory.Account, error)
 	Password(ctx context.Context, siteID, id string) (secret.Text, error)
+	JoinAccount(ctx context.Context, siteID, id string) error
 }
 
 // Profiles are what the person says about each website.
@@ -107,11 +130,15 @@ type Service struct {
 type card struct {
 	Hosts       []string `json:"hosts"`
 	Binding     string   `json:"binding"`
+	SignIn      bool     `json:"signIn"`
+	Auto        bool     `json:"auto"`
+	Login       string   `json:"login"`
 	Email       string   `json:"email"`
 	Username    string   `json:"username"`
 	Password    string   `json:"password"`
 	Website     string   `json:"website"`
 	Name        string   `json:"name"`
+	Contact     string   `json:"contact"`
 	Title       string   `json:"title"`
 	Short       string   `json:"short"`
 	Description string   `json:"description"`
@@ -124,8 +151,9 @@ type card struct {
 
 // Open opens the place in a new tab and fills in its form. With accountID empty it takes the
 // first account of the website there, or makes one: the email of the profile, a name from the
-// website and a new strong password. live lasts as long as the app; the tab is served in it.
-func (s *Service) Open(ctx, live context.Context, site seoaio.Site, directoryID, accountID string, words Words) (Result, error) {
+// website and a new strong password. How says which form it
+// fills in, and whether it sends it. live lasts as long as the app; the tab is served in it.
+func (s *Service) Open(ctx, live context.Context, site seoaio.Site, directoryID, accountID string, how How, words Words) (Result, error) {
 	if site.ID == "" {
 		return Result{}, fault.New("seoaio.no_site")
 	}
@@ -150,8 +178,10 @@ func (s *Service) Open(ctx, live context.Context, site seoaio.Site, directoryID,
 		return Result{}, err
 	}
 	c := card{
+		// An account made just now is not at the place yet: there is nothing to sign in to.
+		SignIn: how.SignIn && !created, Auto: how.Auto, Login: first(account.Login, account.Email),
 		Hosts: hosts(place), Binding: binding, Email: first(account.Email, profile.Email), Username: account.Login, Password: password.Reveal(),
-		Website: first(site.URL, "https://"+site.Domain), Name: first(site.Name, site.Domain), Title: first(site.Name, site.Domain),
+		Website: first(site.URL, "https://"+site.Domain), Name: first(site.Name, site.Domain), Contact: profile.Contact, Title: first(site.Name, site.Domain),
 		Short: profile.Short, Description: first(profile.Long, profile.Short), Phone: profile.Phone, Address: profile.Address,
 		Category: profile.Category, Logo: picture(profile.LogoPath), Words: words,
 	}
@@ -167,7 +197,7 @@ func (s *Service) Open(ctx, live context.Context, site seoaio.Site, directoryID,
 	}
 	program, err := s.Browser.Open(ctx, browser.Page{
 		URL: start.String(), Script: strings.Replace(fillScript, "__CARD__", string(script), 1), World: world, Binding: binding,
-		Told: s.told(live, site.ID, place.ID, profile.LogoPath, c.Logo),
+		Told: s.told(live, site.ID, place.ID, account.ID, profile.LogoPath, c.Logo),
 	})
 	if err != nil {
 		return Result{}, err
@@ -198,7 +228,7 @@ func (s *Service) account(ctx context.Context, site seoaio.Site, placeID, accoun
 	if err != nil {
 		return directory.Account{}, false, err
 	}
-	a, err := s.Accounts.SaveAccount(ctx, site.ID, directory.AccountInput{DirectoryID: placeID, Login: username(site), Email: strings.TrimSpace(p.Email), Password: password})
+	a, err := s.Accounts.SaveAccount(ctx, site.ID, directory.AccountInput{DirectoryID: placeID, Login: username(site), Email: strings.TrimSpace(p.Email), Password: password, New: true})
 	return a, err == nil, err
 }
 
@@ -226,7 +256,7 @@ func (s *Service) text(ctx context.Context, placeID string) (seoaio.Draft, bool)
 }
 
 // told takes in what the script says: the person sent the form, or a field takes the logo.
-func (s *Service) told(ctx context.Context, siteID, placeID, logo string, hasLogo bool) func(browser.Files, string) {
+func (s *Service) told(ctx context.Context, siteID, placeID, accountID, logo string, hasLogo bool) func(browser.Files, string) {
 	return func(files browser.Files, payload string) {
 		var m struct {
 			Kind string `json:"kind"`
@@ -236,8 +266,13 @@ func (s *Service) told(ctx context.Context, siteID, placeID, logo string, hasLog
 		}
 		switch m.Kind {
 		case "sent":
+			// Best effort: without it the app only offers to sign up once more.
+			_ = s.Accounts.JoinAccount(ctx, siteID, accountID)
 			mark, err := s.Marks.Mark(ctx, siteID, placeID)
 			if err != nil || mark.State != directory.ToDo && mark.State != "" {
+				if s.Changed != nil {
+					s.Changed(placeID)
+				}
 				return // the person noted more already
 			}
 			err = s.Marks.SaveMark(ctx, siteID, placeID, directory.Mark{State: directory.Sent, Day: s.Now().Local().Format(time.DateOnly)})

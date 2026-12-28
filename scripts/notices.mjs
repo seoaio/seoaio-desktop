@@ -84,6 +84,12 @@ function dataSets() {
       license: "",
       texts: texts(path.join(root, "internal", "directory", "third_party", "logos")),
     },
+    {
+      name: "Logos of the AI tools",
+      version: "fetched 2026-12-28",
+      license: "",
+      texts: texts(path.join(root, "internal", "directory", "third_party", "tools")),
+    },
   ];
 }
 

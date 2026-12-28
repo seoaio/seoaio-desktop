@@ -140,3 +140,125 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The text of a post, in the editor and where it is shown. */
+@layer components {
+  .post-text {
+    font-size: 16px;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+  }
+  .post-text > * + * {
+    margin-top: 0.9em;
+  }
+  .post-text :is(h1, h2, h3, h4) {
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .post-text h1 {
+    font-size: 1.75em;
+  }
+  .post-text h2 {
+    margin-top: 1.6em;
+    font-size: 1.4em;
+  }
+  .post-text h3 {
+    margin-top: 1.4em;
+    font-size: 1.15em;
+  }
+  .post-text > :first-child {
+    margin-top: 0;
+  }
+  .post-text :is(ul, ol) {
+    padding-left: 1.6em;
+  }
+  .post-text ul {
+    list-style: disc;
+  }
+  .post-text ol {
+    list-style: decimal;
+  }
+  .post-text li + li,
+  .post-text li > * + * {
+    margin-top: 0.35em;
+  }
+  .post-text ul[data-type='taskList'] {
+    padding-left: 0;
+    list-style: none;
+  }
+  .post-text ul[data-type='taskList'] li {
+    display: flex;
+    gap: 0.6em;
+  }
+  .post-text a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .post-text blockquote {
+    border-left: 3px solid var(--line-strong);
+    padding-left: 1em;
+    color: var(--soft);
+  }
+  .post-text hr {
+    margin-block: 1.8em;
+    border-color: var(--line);
+  }
+  .post-text :is(code, pre) {
+    border-radius: 6px;
+    background: var(--plane);
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+  }
+  .post-text code {
+    padding: 0.15em 0.35em;
+  }
+  .post-text pre {
+    overflow-x: auto;
+    padding: 0.9em 1.1em;
+  }
+  .post-text pre code {
+    padding: 0;
+    background: none;
+    font-size: 1em;
+  }
+  .post-text .tableWrapper {
+    overflow-x: auto;
+  }
+  .post-text table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92em;
+    line-height: 1.55;
+  }
+  .post-text :is(th, td) {
+    position: relative;
+    min-width: 5em;
+    border: 1px solid var(--line);
+    padding: 0.5em 0.75em;
+    text-align: left;
+    vertical-align: top;
+  }
+  .post-text th {
+    background: var(--plane);
+    font-weight: 600;
+  }
+  .post-text .selectedCell {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .post-text .ProseMirror-selectednode {
+    outline: 2px solid var(--accent);
+  }
+  .post-text .is-editor-empty:first-child::before {
+    float: left;
+    height: 0;
+    color: var(--faint);
+    content: attr(data-placeholder);
+    pointer-events: none;
+  }
+  .chat-text .post-text {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+}

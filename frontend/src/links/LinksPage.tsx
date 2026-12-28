@@ -35,7 +35,7 @@ export function LinksPage() {
 
   return (
     <>
-      <PageHead number="04" label={t('nav.links')} heading={t('links.heading')} intro={t('links.intro')} />
+      <PageHead number="03" label={t('nav.links')} heading={t('links.heading')} intro={t('links.intro')} />
       <div className="space-y-6">
         <AddLinks onAdded={links.reload} />
         <Card>

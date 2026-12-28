@@ -28,7 +28,7 @@ export default defineConfig({
   // Safari of macOS 13 is the oldest web view the app has to run in.
   build: {
     target: ['safari16', 'chrome111'],
-    chunkSizeWarningLimit: 700,
+    chunkSizeWarningLimit: 1200,
     // The logos of the places stay files, loaded when their row shows, not text inside the script.
     assetsInlineLimit: (file) => (file.includes('/directories/icons/') ? false : undefined),
   },

@@ -23,7 +23,7 @@ export function PickLogo(arg1:string):Promise<string>;
 
 export function Profile():Promise<directory.Profile>;
 
-export function Register(arg1:string,arg2:string,arg3:register.Words):Promise<register.Result>;
+export function Register(arg1:string,arg2:string,arg3:boolean,arg4:register.Words):Promise<register.Result>;
 
 export function Save(arg1:directory.Input):Promise<directory.Directory>;
 

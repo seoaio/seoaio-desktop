@@ -23,7 +23,7 @@ test('language and colors change at once and are saved', async () => {
   expect(document.documentElement.lang).toBe('en')
   await user.click(settings.getByRole('button', { name: 'Dark' }))
   await waitFor(() => expect(document.documentElement.dataset['theme']).toBe('dark'))
-  expect(mock.data.settings).toEqual({ language: 'en', theme: 'dark' })
+  expect(mock.data.settings).toEqual({ language: 'en', theme: 'dark', autoSend: false })
 })
 
 test('leaving with unsaved text asks first', async () => {
@@ -44,7 +44,6 @@ test('every part shows how to begin when there is no data', async () => {
   render(<App />)
   for (const [part, text] of [
     [/Đăng bài/, /Chưa có website nào/],
-    [/Tìm cuộc trò chuyện/, /Chưa lưu cuộc trò chuyện nào/],
     [/Theo dõi link/, /Chưa theo dõi link nào/],
     [/Website của tôi/, /Thêm website/],
   ] as const) {
@@ -59,16 +58,6 @@ test('a load error shows a text and can be tried again', async () => {
   await go(/Theo dõi link/)
   await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Thử lại' }))
   await screen.findByText('amthuc.example/xuong-rang-da-lat')
-})
-
-test('searches are opened one by one in the browser', async () => {
-  render(<App />)
-  await go(/Tìm cuộc trò chuyện/)
-  await user.type(await screen.findByLabelText(/^Từ khóa/), 'cà phê{Enter}')
-  const search = await screen.findByRole('button', { name: /Reddit/ })
-  expect(called('App.Open')).toHaveLength(0)
-  await user.click(search)
-  expect(called('App.Open')).toHaveLength(1)
 })
 
 test('directories: search without accents, status with a day, profile to copy', async () => {
@@ -131,7 +120,7 @@ test('every field and button of every part has a name', async () => {
       expect([where, role, within.queryAllByRole(role, { name: /\S/ }).length]).toEqual([where, role, all])
     }
   }
-  for (const part of [/Đăng bài/, /Tìm cuộc trò chuyện/, /Directory/, /Theo dõi link/, /Website của tôi/]) {
+  for (const part of [/Đăng bài/, /Directory/, /Theo dõi link/, /Website của tôi/]) {
     await go(part)
     await waitFor(() => expect(screen.queryByRole('status', { name: /Đang tải/ })).toBeNull())
     named(String(part), screen)

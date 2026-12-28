@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Eye, EyeOff, KeyRound, LogIn, Pencil, Plus, RefreshCw, Trash2, UserRound, WandSparkles } from 'lucide-react'
+import { Check, ExternalLink, Eye, EyeOff, KeyRound, LogIn, Pencil, Plus, RefreshCw, Trash2, UserPlus, UserRound, WandSparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAccount } from '../account/Account'
 import { api, type directory, type register } from '../api'
@@ -7,7 +7,7 @@ import { useI18n } from '../i18n'
 import { webPage } from '../settings/SeoaioCard'
 import { Button, CopyButton, CopyIcon, Empty, FaultNotice, IconButton, Loading, Notice, TextArea, TextField } from '../ui/basics'
 import { Ask, Dialog } from '../ui/dialogs'
-import { useRegisterWords } from './words'
+import { openedText, useRegisterWords } from './words'
 
 /** How many accounts a website keeps at one place on a free plan; Go holds the rule. */
 const freeAccounts = 1
@@ -23,7 +23,7 @@ export function usePlanName() {
  * stay in the keychain: the interface sends a new one to Go and never gets it back; Go puts it on
  * the clipboard when asked.
  */
-export function AccountsDialog({ place, onClose, onChanged }: { place: directory.Entry; onClose: () => void; onChanged: () => Promise<void> }) {
+export function AccountsDialog({ place, auto, onClose, onChanged }: { place: directory.Entry; auto: boolean; onClose: () => void; onChanged: () => Promise<void> }) {
   const { t, date } = useI18n()
   const { overview, site } = useAccount()
   const list = useLoad(() => api.directories.Accounts(place.id), place.id)
@@ -31,11 +31,12 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
   const [deleting, setDeleting] = useState<directory.Account>()
   const open = useAction(() => api.app.Open(place.url))
   const words = useRegisterWords()
-  const [opened, setOpened] = useState<register.Result>()
-  // Opens the place in the browser of SEOAIO and fills in its sign-in form with this account.
-  const signIn = useAction(async (accountId: string) => {
+  const [opened, setOpened] = useState<{ signIn: boolean; result: register.Result }>()
+  // Opens the place in the browser of SEOAIO and fills in its sign-in form with this account, or
+  // its sign-up form when the account is not at the place yet.
+  const fill = useAction(async (accountId: string, signIn: boolean) => {
     setOpened(undefined)
-    setOpened(await api.directories.Register(place.id, accountId, words))
+    setOpened({ signIn, result: await api.directories.Register(place.id, accountId, signIn, words(signIn)) })
   })
   const accounts = list.data ?? []
   const full = !overview.plan.paid && accounts.length >= freeAccounts
@@ -74,8 +75,8 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
     >
       <p className="text-soft">{t('accounts.hint', site.name)}</p>
       {full && <PlanNotice />}
-      <FaultNotice fault={open.error ?? signIn.error} />
-      {opened && <Notice tone="good">{t('register.opened', opened.browser, opened.account.login)}</Notice>}
+      <FaultNotice fault={open.error ?? fill.error} />
+      {opened && <Notice tone="good">{t(openedText(opened.signIn, auto), opened.result.browser, opened.result.account.login)}</Notice>}
       {list.error ? (
         <FaultNotice fault={list.error} retry={() => void list.reload()} />
       ) : !list.data ? (
@@ -95,11 +96,13 @@ export function AccountsDialog({ place, onClose, onChanged }: { place: directory
                 {a.note && <p className="mt-1 text-[13px] break-words text-soft">{a.note}</p>}
                 <p className="mt-1 text-xs text-faint">
                   {t('accounts.created', date(a.createdAt))}
+                  {!a.joined && ` · ${t('accounts.not_joined')}`}
                   {!a.passwordSet && ` · ${t('accounts.no_password')}`}
                 </p>
               </div>
               {a.passwordSet && <CopyPassword account={a} />}
-              <IconButton label={`${t('register.sign_in')}: ${a.login}`} icon={LogIn} disabled={signIn.busy} onClick={() => void signIn.run(a.id)} />
+              <IconButton label={`${t('register.sign_in')}: ${a.login}`} icon={LogIn} disabled={fill.busy} onClick={() => void fill.run(a.id, true)} />
+              <IconButton label={`${t('register.sign_up')}: ${a.login}`} icon={UserPlus} disabled={fill.busy} onClick={() => void fill.run(a.id, false)} />
               <IconButton label={`${t('do.edit')}: ${a.login}`} icon={Pencil} onClick={() => setEditing(a)} />
               <IconButton label={`${t('do.delete')}: ${a.login}`} icon={Trash2} onClick={() => setDeleting(a)} />
             </li>

@@ -12,7 +12,8 @@ export function PostsPage() {
   const { leave } = useShell()
   const posts = useLoad(api.posts.List)
   const websites = useLoad(api.websites.List)
-  // The number makes "new post" start with empty fields, also right after another new one.
+  // The number gives every opened post an editor of its own. Saving keeps it: a new post that
+  // gets its id stays in the same editor, with its conversation.
   const [open, setOpen] = useState<{ id?: string; fresh: number }>({ fresh: 0 })
 
   const error = posts.error ?? websites.error
@@ -49,7 +50,7 @@ export function PostsPage() {
                   <button
                     type="button"
                     aria-current={p.id === open.id || undefined}
-                    onClick={() => p.id !== open.id && leave(() => setOpen((o) => ({ ...o, id: p.id })))}
+                    onClick={() => p.id !== open.id && leave(() => setOpen((o) => ({ id: p.id, fresh: o.fresh + 1 })))}
                     className="w-full rounded-md border border-transparent px-3 py-2 text-left transition hover:bg-plane aria-[current]:border-line aria-[current]:bg-plane"
                   >
                     <span className="line-clamp-2 font-medium">{p.title}</span>
@@ -61,7 +62,7 @@ export function PostsPage() {
           )}
         </aside>
         <PostEditor
-          key={current?.id ?? `new-${open.fresh}`}
+          key={open.fresh}
           post={current}
           websites={websites.data}
           onSaved={saved}

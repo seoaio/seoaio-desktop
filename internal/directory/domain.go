@@ -113,6 +113,8 @@ type Profile struct {
 	Phone    string `json:"phone"`
 	Address  string `json:"address"`
 	LogoPath string `json:"logoPath"`
+	// Contact is the person the website names.
+	Contact string `json:"contact"`
 }
 
 // Entry is a directory with the mark of the chosen website and how many accounts it has there.
@@ -120,6 +122,8 @@ type Entry struct {
 	Directory
 	Mark     Mark `json:"mark"`
 	Accounts int  `json:"accounts"`
+	// Joined is how many of the accounts are at the place already.
+	Joined int `json:"joined"`
 }
 
 // Input is what the person fills in for a directory of their own.

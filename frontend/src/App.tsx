@@ -1,4 +1,4 @@
-import { FolderTree, Globe, Link2, MessagesSquare, PenLine, type LucideIcon } from 'lucide-react'
+import { FolderTree, Globe, Link2, PenLine, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccountGate, EarlierNotice, useAccount, WorkspaceBar } from './account/Account'
 import { AccountMenu } from './account/AccountMenu'
@@ -10,7 +10,6 @@ import { LinksPage } from './links/LinksPage'
 import { PostsPage } from './posts/PostsPage'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { ShellContext, type Part, type SettingsSection, type Shell } from './shell'
-import { TalksPage } from './talks/TalksPage'
 import { FaultNotice, Loading } from './ui/basics'
 import { Ask } from './ui/dialogs'
 import { UpdateBanner, UpdateGate, UpdateProvider } from './update/Update'
@@ -18,7 +17,6 @@ import { WebsitesPage } from './websites/WebsitesPage'
 
 const parts: { part: Part; name: MessageKey; icon: LucideIcon }[] = [
   { part: 'posts', name: 'nav.posts', icon: PenLine },
-  { part: 'talks', name: 'nav.talks', icon: MessagesSquare },
   { part: 'directories', name: 'nav.directories', icon: FolderTree },
   { part: 'links', name: 'nav.links', icon: Link2 },
   { part: 'websites', name: 'nav.websites', icon: Globe },
@@ -127,9 +125,9 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
           <WorkspaceBar leave={leave} />
           <nav aria-label={t('app.nav')}>
             <p className="label-mono mb-1.5 px-2.5 text-faint">{t('nav.work')}</p>
-            <ul className="mb-5 space-y-0.5">{parts.slice(0, 4).map(entry)}</ul>
+            <ul className="mb-5 space-y-0.5">{parts.slice(0, 3).map(entry)}</ul>
             <p className="label-mono mb-1.5 px-2.5 text-faint">{t('nav.setup')}</p>
-            <ul className="space-y-0.5">{parts.slice(4).map((p, i) => entry(p, i + 4))}</ul>
+            <ul className="space-y-0.5">{parts.slice(3).map((p, i) => entry(p, i + 3))}</ul>
           </nav>
           <AccountMenu settings={settings} onSettings={onSettings} />
         </div>
@@ -140,8 +138,7 @@ function Frame({ settings, onSettings }: { settings: settings.Settings; onSettin
             {/* Another website, or data moved to it: every part loads again. */}
             <div key={`${site.id}:${generation}`}>
               {part === 'posts' && <PostsPage />}
-              {part === 'talks' && <TalksPage />}
-              {part === 'directories' && <DirectoriesPage />}
+              {part === 'directories' && <DirectoriesPage settings={settings} onSettings={onSettings} />}
               {part === 'links' && <LinksPage />}
               {part === 'websites' && <WebsitesPage />}
             </div>

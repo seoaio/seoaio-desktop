@@ -1,6 +1,7 @@
-import { CircleUser, FolderOpen, Palette, RefreshCw, Send, ShieldCheck, X, type LucideIcon } from 'lucide-react'
+import { CircleUser, FolderOpen, Palette, RefreshCw, Send, ShieldCheck, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { api, type settings } from '../api'
+import { AssistantsCard } from '../assist/tools'
 import { useAction, useLoad } from '../hooks'
 import { useI18n, type MessageKey } from '../i18n'
 import { AccountsCard } from '../publish/AccountsCard'
@@ -13,6 +14,7 @@ const groups: { key: SettingsSection; name: MessageKey; icon: LucideIcon }[][] =
   [{ key: 'account', name: 'settings.account', icon: CircleUser }],
   [
     { key: 'appearance', name: 'settings.appearance', icon: Palette },
+    { key: 'assistants', name: 'settings.assistants', icon: Sparkles },
     { key: 'publish', name: 'publish.accounts', icon: Send },
     { key: 'privacy', name: 'settings.privacy', icon: ShieldCheck },
   ],
@@ -115,6 +117,7 @@ export function SettingsDialog({
             <FlatCards>
               {section === 'account' && <SeoaioCard />}
               {section === 'appearance' && <Appearance settings={s} onChange={onChange} />}
+              {section === 'assistants' && <AssistantsCard />}
               {section === 'publish' && <AccountsCard />}
               {section === 'privacy' && <Privacy />}
               {section === 'update' && <Version />}
@@ -178,6 +181,7 @@ function Privacy() {
       <Card title={t('settings.network')}>
         <ul className="list-disc space-y-1.5 pl-5 text-soft marker:text-faint">
           <li>{t('settings.network_seoaio')}</li>
+          <li>{t('settings.network_assistants')}</li>
           <li>{t('settings.network_1')}</li>
           <li>{t('settings.network_publish')}</li>
           <li>{t('settings.network_2')}</li>

@@ -1,9 +1,9 @@
 import { createContext, use, useEffect, type ReactNode } from 'react'
 
-export type Part = 'posts' | 'talks' | 'directories' | 'links' | 'websites'
+export type Part = 'posts' | 'directories' | 'links' | 'websites'
 
 /** The parts of the window of settings. */
-export type SettingsSection = 'account' | 'appearance' | 'publish' | 'privacy' | 'update'
+export type SettingsSection = 'account' | 'appearance' | 'assistants' | 'publish' | 'privacy' | 'update'
 
 export interface Shell {
   go: (part: Part) => void

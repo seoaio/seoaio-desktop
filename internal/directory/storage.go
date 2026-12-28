@@ -123,8 +123,8 @@ func (s Storage) SaveMark(ctx context.Context, siteID, directoryID string, m Mar
 func (s Storage) Profile(ctx context.Context, siteID string) (Profile, error) {
 	var p Profile
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT short_text, long_text, category, email, phone, address, logo_path FROM site_profile WHERE site_id = ?`, siteID).
-		Scan(&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath)
+		SELECT short_text, long_text, category, email, phone, address, logo_path, contact FROM site_profile WHERE site_id = ?`, siteID).
+		Scan(&p.Short, &p.Long, &p.Category, &p.Email, &p.Phone, &p.Address, &p.LogoPath, &p.Contact)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Profile{}, nil
 	}
@@ -137,12 +137,12 @@ func (s Storage) Profile(ctx context.Context, siteID string) (Profile, error) {
 // SaveProfile stores the profile of one website on SEOAIO.
 func (s Storage) SaveProfile(ctx context.Context, siteID string, p Profile) error {
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO site_profile (site_id, short_text, long_text, category, email, phone, address, logo_path)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO site_profile (site_id, short_text, long_text, category, email, phone, address, logo_path, contact)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (site_id) DO UPDATE SET short_text = excluded.short_text, long_text = excluded.long_text,
 			category = excluded.category, email = excluded.email, phone = excluded.phone, address = excluded.address,
-			logo_path = excluded.logo_path`,
-		siteID, p.Short, p.Long, p.Category, p.Email, p.Phone, p.Address, p.LogoPath)
+			logo_path = excluded.logo_path, contact = excluded.contact`,
+		siteID, p.Short, p.Long, p.Category, p.Email, p.Phone, p.Address, p.LogoPath, p.Contact)
 	if err != nil {
 		return fmt.Errorf("save profile: %w", err)
 	}

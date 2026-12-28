@@ -9,7 +9,7 @@ import { PublishDialog } from '../publish/PublishDialog'
 import { AccountsDialog } from './AccountsDialog'
 import { DraftDialog } from './DraftDialog'
 import { PlaceLogo } from './PlaceLogo'
-import { useRegisterWords } from './words'
+import { openedText, useRegisterWords } from './words'
 
 export type MarkState = directory.Mark['state']
 
@@ -28,14 +28,14 @@ const colors: Record<MarkState, string> = {
 const today = () => new Intl.DateTimeFormat('sv').format(new Date())
 
 /** One place: its logo and name, how far the website is there, and what the app does for it. */
-export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entry: directory.Entry; api: boolean; onChanged: () => Promise<void>; onEdit: () => void }) {
+export function DirectoryRow({ entry: d, api: byApi, auto, onChanged, onEdit }: { entry: directory.Entry; api: boolean; auto: boolean; onChanged: () => Promise<void>; onEdit: () => void }) {
   const { t, date } = useI18n()
   const words = useRegisterWords()
   const [deleting, setDeleting] = useState(false)
   const [drafting, setDrafting] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [accounts, setAccounts] = useState(false)
-  const [opened, setOpened] = useState<register.Result>()
+  const [opened, setOpened] = useState<{ signIn: boolean; result: register.Result }>()
   const open = useAction(() => api.app.Open(d.url))
   const mark = useAction(async (state: MarkState) => {
     // The first step away from "to do" happened today.
@@ -44,11 +44,12 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
   })
   const signUp = useAction(async () => {
     setOpened(undefined)
-    const result = await api.directories.Register(d.id, '', words)
-    setOpened(result)
+    const result = await api.directories.Register(d.id, '', signIn, words(signIn))
+    setOpened({ signIn, result })
     if (result.created) await onChanged()
   })
-  const signIn = d.accounts > 0
+  // An account whose sign-up form did not go out yet is not at the place.
+  const signIn = d.joined > 0
   const go = signIn ? t('register.sign_in') : t('register.sign_up')
   const meta = [shortAddress(d.url).split('/')[0], t(`dirs.kind.${d.kind}`), ...(d.price === 'paid' ? [t('dirs.price.paid')] : []), ...(d.own ? [t('dirs.own')] : [])].join(' · ')
   return (
@@ -112,15 +113,15 @@ export function DirectoryRow({ entry: d, api: byApi, onChanged, onEdit }: { entr
         <div className="basis-full space-y-2">
           {opened && (
             <Notice tone="good">
-              {t('register.opened', opened.browser, opened.account.login)}
-              {opened.created && ` ${t('register.created')}`}
+              {t(openedText(opened.signIn, auto), opened.result.browser, opened.result.account.login)}
+              {opened.result.created && ` ${t('register.created')}`}
             </Notice>
           )}
           <FaultNotice fault={signUp.error ?? mark.error ?? open.error} />
         </div>
       )}
       {drafting && <DraftDialog place={d} onClose={() => setDrafting(false)} />}
-      {accounts && <AccountsDialog place={d} onClose={() => setAccounts(false)} onChanged={onChanged} />}
+      {accounts && <AccountsDialog place={d} auto={auto} onClose={() => setAccounts(false)} onChanged={onChanged} />}
       {publishing && (
         <PublishDialog
           place={d}

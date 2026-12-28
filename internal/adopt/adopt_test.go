@@ -56,14 +56,12 @@ func TestEarlierWorkMovesToTheWebsites(t *testing.T) {
 
 	got, err := s.Count(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, adopt.Counts{Posts: 1, Threads: 1, Links: 3, Websites: 2}, got)
-	require.Equal(t, 7, got.Total())
+	require.Equal(t, adopt.Counts{Posts: 1, Links: 3, Websites: 2}, got)
+	require.Equal(t, 6, got.Total())
 
 	// The person works on blog.vn; doigio.vn is another website of the workspace.
 	sites := []adopt.Site{{ID: "s-blog", Domain: "blog.vn"}, {ID: "s-doigio", Domain: "doigio.vn"}}
 	_, err = db.Exec(`INSERT INTO site_mark (site_id, directory_id, state) VALUES ('s-blog', 'd1', 'to_do')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO thread (id, site_id, url, title, state, created_at, updated_at) VALUES ('t0', 's-blog', 'https://voz.vn/t/1', 'Đã có', 'answered', 1, 1)`)
 	require.NoError(t, err)
 	moved, err := s.Move(t.Context(), "s-blog", sites)
 	require.NoError(t, err)
@@ -79,7 +77,7 @@ func TestEarlierWorkMovesToTheWebsites(t *testing.T) {
 		return v
 	}
 	require.Equal(t, "s-blog", one("SELECT site_id FROM post WHERE id = 'p1'"))
-	require.Equal(t, "t0", one("SELECT group_concat(id) FROM thread"), "the website had this thread already")
+	require.Equal(t, "t1", one("SELECT group_concat(id) FROM thread WHERE site_id = ''"), "conversations of earlier versions stay as they are")
 	require.Equal(t, "s-doigio", one("SELECT site_id FROM link WHERE id = 'l1'"), "a subdomain of doigio.vn")
 	require.Equal(t, "s-blog", one("SELECT site_id FROM link WHERE id = 'l2'"))
 	require.Equal(t, "s-blog", one("SELECT site_id FROM link WHERE id = 'l3'"), "no website fits: the one being worked on")

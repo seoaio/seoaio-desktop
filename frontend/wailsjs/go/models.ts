@@ -2,14 +2,70 @@ export namespace adopt {
 	
 	export interface Counts {
 	    posts: number;
-	    threads: number;
 	    links: number;
 	    websites: number;
 	}
 
 }
 
+export namespace assistant {
+	
+	export interface Profile {
+	    name: string;
+	    dir: string;
+	}
+	export interface Tool {
+	    id: 'claude' | 'cursor' | 'antigravity';
+	    name: string;
+	    state: 'missing' | 'signed_out' | 'ready' | 'unknown';
+	    account: string;
+	    plan: string;
+	    page: string;
+	    command: string;
+	    switched: boolean;
+	    profiles: Profile[];
+	    profile: string;
+	}
+	export interface Overview {
+	    tools: Tool[];
+	    last: string;
+	}
+	export interface Turn {
+	    mine: boolean;
+	    text: string;
+	}
+	export interface Change {
+	    old: string;
+	    new: string;
+	}
+	export interface Answer {
+	    reply: string;
+	    body: string;
+	    changes: Change[];
+	    title: string;
+	    tags: string[];
+	    missed: number;
+	}
+	export interface Writing {
+	    reply: string;
+	    body: string;
+	}
+
+}
+
 export namespace bridge {
+	
+	export interface Message {
+	    text: string;
+	    selected: string;
+	    earlier: assistant.Turn[];
+	    words: number;
+	    title: string;
+	    body: string;
+	    link: string;
+	    linkText: string;
+	    tags: string[];
+	}
 	
 	export interface Info {
 	    version: string;
@@ -27,6 +83,7 @@ export namespace directory {
 	    email: string;
 	    note: string;
 	    passwordSet: boolean;
+	    joined: boolean;
 	    createdAt: string;
 	    updatedAt: string;
 	}
@@ -89,6 +146,7 @@ export namespace directory {
 	    reached: string;
 	    mark: Mark;
 	    accounts: number;
+	    joined: number;
 	}
 	export interface SkippedLine {
 	    line: number;
@@ -119,6 +177,7 @@ export namespace directory {
 	    phone: string;
 	    address: string;
 	    logoPath: string;
+	    contact: string;
 	}
 
 }
@@ -321,6 +380,15 @@ export namespace register {
 	    check: string;
 	    find: string;
 	    none: string;
+	    other: string;
+	    sending: string;
+	    stop: string;
+	    stopped: string;
+	    wait: string;
+	    captcha: string;
+	    hand: string;
+	    refused: string;
+	    done: string;
 	}
 
 }
@@ -370,6 +438,7 @@ export namespace seoaio {
 	    characters: number;
 	    maxLength: number;
 	    credits: number;
+	    tool: '' | 'claude' | 'cursor' | 'antigravity';
 	    problem: string;
 	    updatedAt: string;
 	}
@@ -458,43 +527,7 @@ export namespace settings {
 	export interface Settings {
 	    language: 'vi' | 'en';
 	    theme: 'system' | 'light' | 'dark';
-	}
-
-}
-
-export namespace talk {
-	
-	export interface Input {
-	    id: string;
-	    url: string;
-	    title: string;
-	    keyword: string;
-	    state: 'to_answer' | 'answered' | 'skipped';
-	    reply: string;
-	}
-	export interface Query {
-	    keyword: string;
-	    language: string;
-	    exact: boolean;
-	    within: string;
-	    without: string;
-	}
-	export interface Search {
-	    name: string;
-	    place: string;
-	    query: string;
-	    url: string;
-	}
-	export interface Thread {
-	    id: string;
-	    siteId: string;
-	    url: string;
-	    title: string;
-	    keyword: string;
-	    state: 'to_answer' | 'answered' | 'skipped';
-	    reply: string;
-	    createdAt: string;
-	    updatedAt: string;
+	    autoSend: boolean;
 	}
 
 }

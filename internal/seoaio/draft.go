@@ -151,6 +151,9 @@ type Draft struct {
 	// MaxLength is what the place takes, 0 when unknown. The body may still be longer.
 	MaxLength int   `json:"maxLength"`
 	Credits   int64 `json:"credits"`
+	// Tool is the AI tool on this computer that wrote the text; empty for the AI of SEOAIO and
+	// for the person's own post.
+	Tool string `json:"tool" ts_type:"'' | 'claude' | 'cursor' | 'antigravity'"`
 	// Problem is why SEOAIO did not write the post, in its words.
 	Problem   string    `json:"problem"`
 	UpdatedAt time.Time `json:"updatedAt" ts_type:"string"`
@@ -446,13 +449,13 @@ func address(raw string) string {
 
 // A text written from the profile has no post, and so no post title.
 const draftQuery = `SELECT d.site_id, d.directory_id, d.post_id, COALESCE(p.title, ''), d.task_id, d.state, d.title, d.body, d.format,
-	d.characters, d.max_length, d.credits, d.problem, d.updated_at FROM draft d LEFT JOIN post p ON p.id = d.post_id`
+	d.characters, d.max_length, d.credits, d.tool, d.problem, d.updated_at FROM draft d LEFT JOIN post p ON p.id = d.post_id`
 
 func scanDraft(row interface{ Scan(dest ...any) error }) (Draft, error) {
 	var d Draft
 	var at int64
 	err := row.Scan(&d.SiteID, &d.DirectoryID, &d.PostID, &d.PostTitle, &d.TaskID, &d.State, &d.Title, &d.Body, &d.Format,
-		&d.Characters, &d.MaxLength, &d.Credits, &d.Problem, &at)
+		&d.Characters, &d.MaxLength, &d.Credits, &d.Tool, &d.Problem, &at)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -473,12 +476,12 @@ func (s *Service) draft(ctx context.Context, siteID, directoryID, postID string)
 
 // keepDraft stores a draft that SEOAIO started; it takes the place of an earlier one.
 func (s *Service) keepDraft(ctx context.Context, d Draft) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO draft (site_id, directory_id, post_id, task_id, state, title, body, format, characters, max_length, credits, problem, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO draft (site_id, directory_id, post_id, task_id, state, title, body, format, characters, max_length, credits, tool, problem, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (site_id, directory_id, post_id) DO UPDATE SET task_id = excluded.task_id, state = excluded.state, title = excluded.title,
 		body = excluded.body, format = excluded.format, characters = excluded.characters, max_length = excluded.max_length,
-		credits = excluded.credits, problem = excluded.problem, updated_at = excluded.updated_at`,
-		d.SiteID, d.DirectoryID, d.PostID, d.TaskID, d.State, d.Title, d.Body, d.Format, d.Characters, d.MaxLength, d.Credits, d.Problem, d.UpdatedAt.UnixMilli())
+		credits = excluded.credits, tool = excluded.tool, problem = excluded.problem, updated_at = excluded.updated_at`,
+		d.SiteID, d.DirectoryID, d.PostID, d.TaskID, d.State, d.Title, d.Body, d.Format, d.Characters, d.MaxLength, d.Credits, d.Tool, d.Problem, d.UpdatedAt.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("keep draft: %w", err)
 	}
